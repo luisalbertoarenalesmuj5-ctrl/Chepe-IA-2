@@ -88,7 +88,10 @@ class MistralChatService {
                         put(
                             JSONObject()
                                 .put("type", "image_url")
-                                .put("image_url", "data:image/jpeg;base64,$base64Jpeg")
+                                .put(
+                                    "image_url",
+                                    JSONObject().put("url", "data:image/jpeg;base64,$base64Jpeg")
+                                )
                         )
                     }
                     put(
@@ -145,7 +148,7 @@ class MistralChatService {
 
                     val friendly = when (statusCode) {
                         401, 403 -> "Clave MISTRAL_API_KEY inválida o sin autorización (HTTP $statusCode). Verifica Secrets en AI Studio."
-                        402 -> "Tu cuenta de Mistral AI no tiene saldo suficiente (HTTP 402)."
+                        402 -> "Mistral AI requiere activar una suscripción o presupuesto de API en tu cuenta (HTTP 402)."
                         429 -> "Se alcanzó el límite de solicitudes de Mistral AI (HTTP 429). Intenta de nuevo en unos momentos."
                         else -> "Error HTTP $statusCode de Mistral AI: $apiMessage"
                     }
@@ -171,7 +174,16 @@ class MistralChatService {
                             ?.optJSONObject("delta")
                             ?: continue
 
-                        val contentDelta = if (delta.isNull("content")) "" else delta.optString("content")
+                        val contentDelta = when (val raw = delta.opt("content")) {
+                            is String -> raw
+                            is JSONArray -> buildString {
+                                for (i in 0 until raw.length()) {
+                                    val item = raw.optJSONObject(i)
+                                    if (item != null) append(item.optString("text"))
+                                }
+                            }
+                            else -> ""
+                        }
                         if (contentDelta.isNotEmpty()) {
                             accumulated.append(contentDelta)
                             onPartialText(accumulated.toString())

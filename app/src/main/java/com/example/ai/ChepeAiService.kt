@@ -21,8 +21,8 @@ import java.net.URL
 
 private const val TAG = "ChepeAiService"
 private const val GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
-private const val PRIMARY_MODEL_NAME = "gemini-2.5-flash"
-private const val FALLBACK_MODEL_NAME = "gemini-2.5-flash-lite"
+private const val PRIMARY_MODEL_NAME = "gemini-3.5-flash-lite"
+private const val FALLBACK_MODEL_NAME = "gemini-3.1-flash-lite"
 private const val CONNECT_TIMEOUT_MS = 15_000
 private const val READ_TIMEOUT_MS = 30_000
 private const val TOTAL_TIMEOUT_MS = 35_000L

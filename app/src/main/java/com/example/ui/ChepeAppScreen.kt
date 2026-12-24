@@ -305,6 +305,7 @@ fun ChepeAppScreen(
             isDarkTheme = uiState.isDarkTheme,
             hasConversations = uiState.conversations.isNotEmpty(),
             selectedChatProvider = uiState.selectedChatProvider,
+            isGroqConfigured = uiState.isGroqConfigured,
             isGeminiConfigured = uiState.isGeminiConfigured,
             isOpenAiConfigured = uiState.isOpenAiConfigured,
             isDeepSeekConfigured = uiState.isDeepSeekConfigured,
@@ -563,6 +564,7 @@ private fun ChepeWorkspaceScaffold(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 ChatProviderChipRow(
                     selectedProvider = uiState.selectedChatProvider,
+                    isGroqConfigured = uiState.isGroqConfigured,
                     isGeminiConfigured = uiState.isGeminiConfigured,
                     isOpenAiConfigured = uiState.isOpenAiConfigured,
                     isDeepSeekConfigured = uiState.isDeepSeekConfigured,

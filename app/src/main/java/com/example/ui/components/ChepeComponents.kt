@@ -1663,6 +1663,7 @@ fun ChepeSearchSheet(
 @Composable
 fun ChatProviderChipRow(
     selectedProvider: ChatAiProvider,
+    isGroqConfigured: Boolean,
     isGeminiConfigured: Boolean,
     isOpenAiConfigured: Boolean,
     isDeepSeekConfigured: Boolean,
@@ -1682,6 +1683,7 @@ fun ChatProviderChipRow(
             items(ChatAiProvider.entries, key = { it.id }) { provider ->
                 val isSelected = provider == selectedProvider
                 val isConfigured = when (provider) {
+                    ChatAiProvider.CHEPE_IA -> isGroqConfigured
                     ChatAiProvider.GEMINI -> isGeminiConfigured
                     ChatAiProvider.CHATGPT -> isOpenAiConfigured
                     ChatAiProvider.DEEPSEEK_CHAT,
@@ -1734,6 +1736,7 @@ fun ChepeSettingsSheet(
     isDarkTheme: Boolean,
     hasConversations: Boolean,
     selectedChatProvider: ChatAiProvider,
+    isGroqConfigured: Boolean,
     isGeminiConfigured: Boolean,
     isOpenAiConfigured: Boolean,
     isDeepSeekConfigured: Boolean,
@@ -1766,6 +1769,7 @@ fun ChepeSettingsSheet(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 val isProviderReady = when (selectedChatProvider) {
+                    ChatAiProvider.CHEPE_IA -> isGroqConfigured
                     ChatAiProvider.GEMINI -> isGeminiConfigured
                     ChatAiProvider.CHATGPT -> isOpenAiConfigured
                     ChatAiProvider.DEEPSEEK_CHAT,
@@ -1773,6 +1777,7 @@ fun ChepeSettingsSheet(
                     ChatAiProvider.MISTRAL -> isMistralConfigured
                 }
                 val missingSecretName = when (selectedChatProvider) {
+                    ChatAiProvider.CHEPE_IA -> "GROQ_API_KEY"
                     ChatAiProvider.GEMINI -> "GEMINI_API_KEY"
                     ChatAiProvider.CHATGPT -> "OPENAI_API_KEY"
                     ChatAiProvider.DEEPSEEK_CHAT,

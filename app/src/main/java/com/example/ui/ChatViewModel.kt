@@ -11,6 +11,7 @@ import com.example.ai.ChatHistoryTurn
 import com.example.ai.ChepeAiService
 import com.example.ai.ChepeSpecialty
 import com.example.ai.DeepSeekChatService
+import com.example.ai.GroqChatService
 import com.example.ai.MistralChatService
 import com.example.ai.OpenAiChatService
 import com.example.ai.toChepeUserErrorMessage
@@ -46,6 +47,7 @@ data class ChatUiState(
     val canRetryLastTurn: Boolean = false,
     val isDarkTheme: Boolean = true,
     val selectedChatProvider: ChatAiProvider = ChatAiProvider.GEMINI,
+    val isGroqConfigured: Boolean = false,
     val isGeminiConfigured: Boolean = false,
     val isDeepSeekConfigured: Boolean = false,
     val isOpenAiConfigured: Boolean = false,
@@ -55,6 +57,7 @@ data class ChatUiState(
 class ChatViewModel(
     private val repository: ChatRepository,
     private val aiService: ChepeAiService,
+    private val groqService: GroqChatService = GroqChatService(),
     private val deepSeekService: DeepSeekChatService = DeepSeekChatService(),
     private val openAiService: OpenAiChatService = OpenAiChatService(),
     private val mistralService: MistralChatService = MistralChatService()
@@ -111,6 +114,7 @@ class ChatViewModel(
             canRetryLastTurn = values[9] as Boolean,
             isDarkTheme = values[10] as Boolean,
             selectedChatProvider = values[11] as ChatAiProvider,
+            isGroqConfigured = groqService.isConfigured(),
             isGeminiConfigured = aiService.isConfigured(),
             isDeepSeekConfigured = deepSeekService.isConfigured(),
             isOpenAiConfigured = openAiService.isConfigured(),
@@ -120,6 +124,7 @@ class ChatViewModel(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = ChatUiState(
+            isGroqConfigured = groqService.isConfigured(),
             isGeminiConfigured = aiService.isConfigured(),
             isDeepSeekConfigured = deepSeekService.isConfigured(),
             isOpenAiConfigured = openAiService.isConfigured(),
@@ -340,6 +345,15 @@ class ChatViewModel(
 
             val activeProvider = selectedChatProviderFlow.value
             val fullReply = when (activeProvider) {
+                ChatAiProvider.CHEPE_IA -> groqService.streamChatReply(
+                    historyTurns = historyTurns,
+                    userPrompt = userPrompt,
+                    attachedImage = bitmap,
+                    specialty = specialty,
+                    onPartialText = { partial ->
+                        streamingTextFlow.value = partial.ifEmpty { null }
+                    }
+                )
                 ChatAiProvider.GEMINI -> aiService.streamChatReply(
                     historyTurns = historyTurns,
                     userPrompt = userPrompt,

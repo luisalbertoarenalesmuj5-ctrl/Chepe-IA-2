@@ -27,6 +27,12 @@ enum class ChatAiProvider(
     val modelId: String?,
     val subtitle: String
 ) {
+    CHEPE_IA(
+        id = "chepe_ia",
+        label = "Chepe IA",
+        modelId = "qwen/qwen3.8-27b",
+        subtitle = "GROQ_API_KEY · Ultra rápido (Groq)"
+    ),
     GEMINI(
         id = "gemini",
         label = "Gemini",

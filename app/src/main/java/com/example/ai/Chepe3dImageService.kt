@@ -27,9 +27,9 @@ import kotlin.random.Random
 
 private const val TAG = "Chepe3dImageService"
 private const val GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
-private const val NANO_BANANA_MODEL_NAME = "gemini-2.5-flash-image"
-private const val PRO_IMAGE_MODEL_NAME = "gemini-3-pro-image-preview"
-private const val LITE_IMAGE_MODEL_NAME = "gemini-2.5-flash-image"
+private const val NANO_BANANA_MODEL_NAME = "gemini-nano-banana-2.1"
+private const val PRO_IMAGE_MODEL_NAME = "gemini-3-pro-image"
+private const val LITE_IMAGE_MODEL_NAME = "gemini-3.1-flash-lite-image"
 private const val POLLINATIONS_BASE_URL = "https://image.pollinations.ai/prompt"
 private const val POLLINATIONS_MAX_PROMPT_CHARS = 900
 private const val POLLINATIONS_CONNECT_TIMEOUT_MS = 20_000
