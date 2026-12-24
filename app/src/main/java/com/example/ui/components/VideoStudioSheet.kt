@@ -73,7 +73,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ai.FalVideoModelOption
 import com.example.ai.VideoAct
+import com.example.ai.VideoAiProvider
 import com.example.ai.VideoAspectRatio
 import com.example.ai.VideoClipResult
 import com.example.ai.VideoGenre
@@ -97,7 +99,8 @@ import kotlinx.coroutines.delay
 fun ChepeVideoStudioSheet(
     uiState: VideoStudioUiState,
     videoClipState: VideoClipState,
-    isVideoProviderConfigured: Boolean,
+    isVivideoConfigured: Boolean,
+    isFalConfigured: Boolean,
     onGenerate: (
         idea: String,
         projectType: VideoProjectType,
@@ -107,6 +110,8 @@ fun ChepeVideoStudioSheet(
         aspectRatio: VideoAspectRatio
     ) -> Unit,
     onGenerateVideoClip: (
+        provider: VideoAiProvider,
+        falModel: FalVideoModelOption,
         prompt: String,
         durationSeconds: Int,
         resolution: VivideoResolution,
@@ -128,6 +133,8 @@ fun ChepeVideoStudioSheet(
     var selectedTypeName by rememberSaveable { mutableStateOf(VideoProjectType.SHORT_VIDEO.name) }
     var selectedGenreName by rememberSaveable { mutableStateOf(VideoGenre.CINEMATIC.name) }
     var selectedRatioName by rememberSaveable { mutableStateOf(VideoAspectRatio.LANDSCAPE.name) }
+    var selectedProviderName by rememberSaveable { mutableStateOf(VideoAiProvider.VIVIDEO.name) }
+    var selectedFalModelName by rememberSaveable { mutableStateOf(FalVideoModelOption.LTX_23.name) }
     var selectedClipDuration by rememberSaveable { mutableIntStateOf(6) }
     var selectedResolutionName by rememberSaveable { mutableStateOf(VivideoResolution.HD_720P.name) }
     var hours by rememberSaveable { mutableIntStateOf(0) }
@@ -141,6 +148,12 @@ fun ChepeVideoStudioSheet(
     }
     val selectedRatio = remember(selectedRatioName) {
         VideoAspectRatio.entries.find { it.name == selectedRatioName } ?: VideoAspectRatio.LANDSCAPE
+    }
+    val selectedProvider = remember(selectedProviderName) {
+        VideoAiProvider.entries.find { it.name == selectedProviderName } ?: VideoAiProvider.VIVIDEO
+    }
+    val selectedFalModel = remember(selectedFalModelName) {
+        FalVideoModelOption.entries.find { it.name == selectedFalModelName } ?: FalVideoModelOption.LTX_23
     }
     val selectedResolution = remember(selectedResolutionName) {
         VivideoResolution.entries.find { it.name == selectedResolutionName } ?: VivideoResolution.HD_720P
@@ -213,23 +226,30 @@ fun ChepeVideoStudioSheet(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "Chepe IA diseña guiones y escenas completas por minuto u hora, y también renderiza clips reales en MP4 con Vivideo AI (Veo 3.1 Fast) usando tu VIVIDEO_API_KEY en Secrets de AI Studio.",
+                        text = "Chepe IA diseña guiones y escenas por minuto u hora, y renderiza clips reales en MP4 con Vivideo AI (VIVIDEO_API_KEY) o fal.ai — LTX 2.3 / Kling O3 (FAL_KEY) en Secrets de AI Studio.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
-            // Real MP4 video clip panel powered by Vivideo AI
+            // Real MP4 video clip panel powered by Vivideo AI or fal.ai
             VideoClipPanel(
                 videoClipState = videoClipState,
-                isConfigured = isVideoProviderConfigured,
+                selectedProvider = selectedProvider,
+                selectedFalModel = selectedFalModel,
+                isVivideoConfigured = isVivideoConfigured,
+                isFalConfigured = isFalConfigured,
                 selectedDurationSeconds = selectedClipDuration,
                 selectedResolution = selectedResolution,
+                onSelectProvider = { selectedProviderName = it.name },
+                onSelectFalModel = { selectedFalModelName = it.name },
                 onSelectDuration = { selectedClipDuration = it },
                 onSelectResolution = { selectedResolutionName = it.name },
                 onGenerateClick = {
                     onGenerateVideoClip(
+                        selectedProvider,
+                        selectedFalModel,
                         idea,
                         selectedClipDuration,
                         selectedResolution,
@@ -259,9 +279,12 @@ fun ChepeVideoStudioSheet(
                             clipboardManager.setText(AnnotatedString(promptText))
                             onNotifyCopied()
                         },
+                        providerLabel = selectedProvider.label,
                         onRenderSceneWithAi = { scenePrompt ->
                             idea = scenePrompt
                             onGenerateVideoClip(
+                                selectedProvider,
+                                selectedFalModel,
                                 scenePrompt,
                                 selectedClipDuration,
                                 selectedResolution,
@@ -688,6 +711,7 @@ private fun VideoStudioLoadingView(durationLabel: String) {
 @Composable
 private fun VideoStudioPlanResult(
     plan: VideoProductionPlan,
+    providerLabel: String,
     onCopyFullPlan: () -> Unit,
     onCopyScenePrompt: (String) -> Unit,
     onRenderSceneWithAi: (String) -> Unit,
@@ -777,6 +801,7 @@ private fun VideoStudioPlanResult(
         plan.acts.forEach { act ->
             ActCard(
                 act = act,
+                providerLabel = providerLabel,
                 onCopyScenePrompt = onCopyScenePrompt,
                 onRenderSceneWithAi = onRenderSceneWithAi
             )
@@ -853,6 +878,7 @@ private fun PlanMetaBadge(text: String) {
 @Composable
 private fun ActCard(
     act: VideoAct,
+    providerLabel: String,
     onCopyScenePrompt: (String) -> Unit,
     onRenderSceneWithAi: (String) -> Unit
 ) {
@@ -882,6 +908,7 @@ private fun ActCard(
         act.scenes.forEach { scene ->
             SceneCard(
                 scene = scene,
+                providerLabel = providerLabel,
                 onCopyPrompt = { onCopyScenePrompt(scene.visualPrompt) },
                 onRenderVideo = { onRenderSceneWithAi(scene.visualPrompt) }
             )
@@ -893,6 +920,7 @@ private fun ActCard(
 @Composable
 private fun SceneCard(
     scene: VideoScene,
+    providerLabel: String,
     onCopyPrompt: () -> Unit,
     onRenderVideo: () -> Unit
 ) {
@@ -1014,7 +1042,7 @@ private fun SceneCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Renderizar MP4 con Vivideo AI",
+                            text = "Renderizar MP4 con $providerLabel",
                             style = MaterialTheme.typography.labelSmall,
                             color = CyanGlowAccent
                         )

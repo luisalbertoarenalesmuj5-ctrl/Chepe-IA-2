@@ -53,6 +53,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.example.ai.FalVideoModelOption
+import com.example.ai.VideoAiProvider
 import com.example.ai.VideoClipResult
 import com.example.ai.VivideoResolution
 import com.example.ui.VideoClipState
@@ -65,9 +67,14 @@ import kotlinx.coroutines.delay
 @Composable
 fun VideoClipPanel(
     videoClipState: VideoClipState,
-    isConfigured: Boolean,
+    selectedProvider: VideoAiProvider,
+    selectedFalModel: FalVideoModelOption,
+    isVivideoConfigured: Boolean,
+    isFalConfigured: Boolean,
     selectedDurationSeconds: Int,
     selectedResolution: VivideoResolution,
+    onSelectProvider: (VideoAiProvider) -> Unit,
+    onSelectFalModel: (FalVideoModelOption) -> Unit,
     onSelectDuration: (Int) -> Unit,
     onSelectResolution: (VivideoResolution) -> Unit,
     onGenerateClick: () -> Unit,
@@ -77,6 +84,10 @@ fun VideoClipPanel(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val isConfigured = when (selectedProvider) {
+        VideoAiProvider.VIVIDEO -> isVivideoConfigured
+        VideoAiProvider.FAL -> isFalConfigured
+    }
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -107,7 +118,7 @@ fun VideoClipPanel(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = "Renderizar Video MP4 (Vivideo AI)",
+                        text = "Renderizar Video MP4 (${selectedProvider.label})",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -130,9 +141,41 @@ fun VideoClipPanel(
                 }
             }
 
+            if (videoClipState !is VideoClipState.Generating && videoClipState !is VideoClipState.Success) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    VideoAiProvider.entries.forEach { provider ->
+                        FilterChip(
+                            selected = provider == selectedProvider,
+                            onClick = { onSelectProvider(provider) },
+                            label = {
+                                Text(
+                                    text = provider.label,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = CyanGlowAccent
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("video_provider_${provider.id}")
+                        )
+                    }
+                }
+            }
+
             if (!isConfigured && videoClipState !is VideoClipState.Generating && videoClipState !is VideoClipState.Success) {
+                val secretName = if (selectedProvider == VideoAiProvider.VIVIDEO) {
+                    "VIVIDEO_API_KEY"
+                } else {
+                    "FAL_KEY"
+                }
                 Text(
-                    text = "Configura tu clave VIVIDEO_API_KEY en el panel de Secrets de AI Studio para generar clips MP4 con Vivideo AI.",
+                    text = "Configura tu clave $secretName en el panel de Secrets de AI Studio para generar clips MP4 con ${selectedProvider.label}.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -325,33 +368,86 @@ fun VideoClipPanel(
                         }
                     }
 
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        listOf(4, 6, 8).forEach { seconds ->
-                            FilterChip(
-                                selected = seconds == selectedDurationSeconds,
-                                onClick = { onSelectDuration(seconds) },
-                                label = { Text("${seconds}s", style = MaterialTheme.typography.labelSmall) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    selectedLabelColor = CyanGlowAccent
+                    if (selectedProvider == VideoAiProvider.VIVIDEO) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            listOf(4, 6, 8).forEach { seconds ->
+                                FilterChip(
+                                    selected = seconds == selectedDurationSeconds,
+                                    onClick = { onSelectDuration(seconds) },
+                                    label = { Text("${seconds}s", style = MaterialTheme.typography.labelSmall) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = CyanGlowAccent
+                                    )
                                 )
-                            )
+                            }
+                            Spacer(modifier = Modifier.weight(1f))
+                            VivideoResolution.entries.forEach { res ->
+                                FilterChip(
+                                    selected = res == selectedResolution,
+                                    onClick = { onSelectResolution(res) },
+                                    label = { Text(res.label, style = MaterialTheme.typography.labelSmall) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = CyanGlowAccent
+                                    )
+                                )
+                            }
                         }
-                        Spacer(modifier = Modifier.weight(1f))
-                        VivideoResolution.entries.forEach { res ->
-                            FilterChip(
-                                selected = res == selectedResolution,
-                                onClick = { onSelectResolution(res) },
-                                label = { Text(res.label, style = MaterialTheme.typography.labelSmall) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    selectedLabelColor = CyanGlowAccent
+                    } else {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            FalVideoModelOption.entries.forEach { option ->
+                                FilterChip(
+                                    selected = option == selectedFalModel,
+                                    onClick = { onSelectFalModel(option) },
+                                    label = { Text(option.label, style = MaterialTheme.typography.labelSmall) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = CyanGlowAccent
+                                    ),
+                                    modifier = Modifier.testTag("fal_model_${option.name.lowercase()}")
                                 )
-                            )
+                            }
+                            if (selectedFalModel == FalVideoModelOption.KLING_O3) {
+                                Spacer(modifier = Modifier.weight(1f))
+                                listOf(5, 10).forEach { seconds ->
+                                    val isSelected = if (seconds == 10) {
+                                        selectedDurationSeconds >= 8
+                                    } else {
+                                        selectedDurationSeconds < 8
+                                    }
+                                    FilterChip(
+                                        selected = isSelected,
+                                        onClick = { onSelectDuration(seconds) },
+                                        label = { Text("${seconds}s", style = MaterialTheme.typography.labelSmall) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            selectedLabelColor = CyanGlowAccent
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    val ctaLabel = when (selectedProvider) {
+                        VideoAiProvider.VIVIDEO ->
+                            "Generar MP4 · Vivideo (${selectedDurationSeconds}s · ${selectedResolution.label})"
+                        VideoAiProvider.FAL -> {
+                            val falDur = if (selectedFalModel == FalVideoModelOption.KLING_O3) {
+                                if (selectedDurationSeconds >= 8) " · 10s" else " · 5s"
+                            } else {
+                                ""
+                            }
+                            "Generar MP4 · ${selectedFalModel.label}$falDur"
                         }
                     }
 
@@ -370,7 +466,7 @@ fun VideoClipPanel(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Generar video MP4 (${selectedDurationSeconds}s · ${selectedResolution.label})",
+                            text = ctaLabel,
                             style = MaterialTheme.typography.labelLarge
                         )
                     }

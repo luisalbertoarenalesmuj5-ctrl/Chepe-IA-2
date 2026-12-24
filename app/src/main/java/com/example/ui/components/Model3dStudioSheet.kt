@@ -51,6 +51,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -75,6 +77,7 @@ import com.example.ai.Game3dStyle
 import com.example.ai.Game3dViewMode
 import com.example.ai.GameAssetCategory
 import com.example.ai.Generated3dAsset
+import com.example.ai.Model3dEngine
 import com.example.ui.Model3dStudioState
 import com.example.ui.theme.CyanGlowAccent
 import com.example.ui.theme.ElectricBlueBright
@@ -94,7 +97,8 @@ fun Chepe3dStudioSheet(
         description: String,
         category: GameAssetCategory,
         style: Game3dStyle,
-        viewMode: Game3dViewMode
+        viewMode: Game3dViewMode,
+        engine: Model3dEngine
     ) -> Unit,
     onSaveAsset: (Generated3dAsset) -> Unit,
     onSendToChat: (String) -> Unit,
@@ -105,6 +109,7 @@ fun Chepe3dStudioSheet(
     var categoryName by rememberSaveable { mutableStateOf(GameAssetCategory.CHARACTER.name) }
     var styleName by rememberSaveable { mutableStateOf(Game3dStyle.STYLIZED_PBR.name) }
     var viewModeName by rememberSaveable { mutableStateOf(Game3dViewMode.STUDIO_CLEAN.name) }
+    var engineName by rememberSaveable { mutableStateOf(Model3dEngine.POLLINATIONS_FLUX.name) }
 
     val selectedCategory = remember(categoryName) {
         GameAssetCategory.entries.find { it.name == categoryName } ?: GameAssetCategory.CHARACTER
@@ -114,6 +119,9 @@ fun Chepe3dStudioSheet(
     }
     val selectedViewMode = remember(viewModeName) {
         Game3dViewMode.entries.find { it.name == viewModeName } ?: Game3dViewMode.STUDIO_CLEAN
+    }
+    val selectedEngine = remember(engineName) {
+        Model3dEngine.entries.find { it.name == engineName } ?: Model3dEngine.POLLINATIONS_FLUX
     }
 
     val referencePickerLauncher = rememberLauncherForActivityResult(
@@ -193,7 +201,7 @@ fun Chepe3dStudioSheet(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "Genera imágenes 3D (1024×1024) listas para tus paquetes de juegos o como referencia en Blender, Unity y Godot. Requiere Firebase Blaze si se alcanza la cuota gratuita.",
+                        text = "Genera imágenes 3D (1024×1024) listas para Blender, Unity y Godot. Elige entre Flux (Gratis, sin clave) o los 3 motores Nano Banana de Firebase (aceptan imagen de referencia).",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -262,7 +270,7 @@ fun Chepe3dStudioSheet(
             }
 
             if (uiState.isGenerating) {
-                Model3dLoadingCard()
+                Model3dLoadingCard(engineLabel = selectedEngine.label)
             } else if (showingSelectedAsset) {
                 val asset = uiState.activeAsset!!
                 Model3dAssetPreview(
@@ -346,6 +354,7 @@ fun Chepe3dStudioSheet(
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
+                                    .minimumInteractiveComponentSize()
                                     .padding(2.dp)
                                     .size(20.dp)
                                     .clickable { onClearReference() }
@@ -360,9 +369,17 @@ fun Chepe3dStudioSheet(
                             }
                         }
                         Text(
-                            text = "Imagen de referencia activa (modo imagen a 3D)",
+                            text = if (selectedEngine.supportsReferenceImage) {
+                                "Imagen de referencia activa (modo imagen a 3D)"
+                            } else {
+                                "Referencia adjunta · requiere Nano Banana"
+                            },
                             style = MaterialTheme.typography.labelMedium,
-                            color = CyanGlowAccent,
+                            color = if (selectedEngine.supportsReferenceImage) {
+                                CyanGlowAccent
+                            } else {
+                                MaterialTheme.colorScheme.error
+                            },
                             modifier = Modifier.weight(1f)
                         )
                     } else {
@@ -383,6 +400,57 @@ fun Chepe3dStudioSheet(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Adjuntar boceto o foto de referencia (opcional)")
+                        }
+                    }
+                }
+
+                if (uiState.referenceBitmap != null && !selectedEngine.supportsReferenceImage) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = "Flux (Gratis) solo genera desde texto. Usa Nano Banana para imagen a 3D.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                onClick = { engineName = Model3dEngine.GEMINI_NANO_BANANA.name },
+                                modifier = Modifier.testTag("switch_to_nano_banana_button")
+                            ) {
+                                Text("Cambiar", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+
+                // AI Engine Selector Chips
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Motor de IA (${selectedEngine.providerHint})",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(Model3dEngine.entries, key = { it.id }) { engine ->
+                            FilterChip(
+                                selected = engine == selectedEngine,
+                                onClick = { engineName = engine.name },
+                                label = { Text(engine.label) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = CyanGlowAccent
+                                ),
+                                modifier = Modifier.testTag("model3d_engine_${engine.id}")
+                            )
                         }
                     }
                 }
@@ -464,7 +532,13 @@ fun Chepe3dStudioSheet(
                             )
                         )
                         .clickable {
-                            onGenerate(description, selectedCategory, selectedStyle, selectedViewMode)
+                            onGenerate(
+                                description,
+                                selectedCategory,
+                                selectedStyle,
+                                selectedViewMode,
+                                selectedEngine
+                            )
                         }
                         .padding(vertical = 14.dp)
                         .testTag("generate_3d_asset_button"),
@@ -481,7 +555,7 @@ fun Chepe3dStudioSheet(
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = "Generar imagen 3D para mi juego",
+                            text = "Generar con ${selectedEngine.label}",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             color = Color.White
                         )
@@ -495,7 +569,7 @@ fun Chepe3dStudioSheet(
 }
 
 @Composable
-private fun Model3dLoadingCard() {
+private fun Model3dLoadingCard(engineLabel: String) {
     var elapsedSeconds by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         while (elapsedSeconds < 60) {
@@ -523,7 +597,7 @@ private fun Model3dLoadingCard() {
                 strokeWidth = 3.dp
             )
             Text(
-                text = "Renderizando modelo 3D con IA…",
+                text = "Renderizando con $engineLabel…",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center
@@ -571,7 +645,7 @@ private fun Model3dAssetPreview(
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "${asset.category.label} · ${asset.style.label} · ${asset.viewMode.label}",
+                text = "${asset.category.label} · ${asset.style.label} · ${asset.viewMode.label} · ${asset.engineLabel}",
                 style = MaterialTheme.typography.labelMedium,
                 color = CyanGlowAccent
             )

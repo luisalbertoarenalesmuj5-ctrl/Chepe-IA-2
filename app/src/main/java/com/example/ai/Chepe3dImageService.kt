@@ -3,6 +3,7 @@ package com.example.ai
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -21,10 +22,19 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import kotlin.random.Random
 
 private const val TAG = "Chepe3dImageService"
-private const val PRIMARY_IMAGE_MODEL_NAME = "gemini-nano-banana-2.1"
-private const val FALLBACK_IMAGE_MODEL_NAME = "gemini-3.1-flash-lite-image"
+private const val NANO_BANANA_MODEL_NAME = "gemini-nano-banana-2.1"
+private const val PRO_IMAGE_MODEL_NAME = "gemini-3-pro-image"
+private const val LITE_IMAGE_MODEL_NAME = "gemini-3.1-flash-lite-image"
+private const val POLLINATIONS_BASE_URL = "https://image.pollinations.ai/prompt"
+private const val POLLINATIONS_MAX_PROMPT_CHARS = 900
+private const val POLLINATIONS_CONNECT_TIMEOUT_MS = 20_000
+private const val POLLINATIONS_READ_TIMEOUT_MS = 60_000
 private const val IMAGE_TIMEOUT_MS = 60_000L
 
 class Chepe3dImageService {
@@ -39,12 +49,23 @@ class Chepe3dImageService {
         )
     }
 
-    private val primaryImageModel: GenerativeModel by lazy {
-        createImageModel(PRIMARY_IMAGE_MODEL_NAME)
+    private val nanoBananaModel: GenerativeModel by lazy {
+        createImageModel(NANO_BANANA_MODEL_NAME)
     }
 
-    private val fallbackImageModel: GenerativeModel by lazy {
-        createImageModel(FALLBACK_IMAGE_MODEL_NAME)
+    private val proImageModel: GenerativeModel by lazy {
+        createImageModel(PRO_IMAGE_MODEL_NAME)
+    }
+
+    private val liteImageModel: GenerativeModel by lazy {
+        createImageModel(LITE_IMAGE_MODEL_NAME)
+    }
+
+    private fun modelForEngine(engine: Model3dEngine): GenerativeModel = when (engine) {
+        Model3dEngine.GEMINI_PRO_IMAGE -> proImageModel
+        Model3dEngine.GEMINI_LITE_IMAGE -> liteImageModel
+        Model3dEngine.GEMINI_NANO_BANANA,
+        Model3dEngine.POLLINATIONS_FLUX -> nanoBananaModel
     }
 
     private suspend fun requestImage(
@@ -64,13 +85,88 @@ class Chepe3dImageService {
         }
     }
 
+    private suspend fun generateWithPollinationsFlux(promptText: String): Bitmap =
+        withTimeout(IMAGE_TIMEOUT_MS) {
+            withContext(Dispatchers.IO) {
+                val compactPrompt = promptText
+                    .replace(Regex("\\s+"), " ")
+                    .trim()
+                    .take(POLLINATIONS_MAX_PROMPT_CHARS)
+                val encodedPrompt = URLEncoder.encode(compactPrompt, "UTF-8")
+                    .replace("+", "%20")
+                val seed = Random.nextInt(1, 999_999_999)
+                val urlString =
+                    "$POLLINATIONS_BASE_URL/$encodedPrompt?model=flux&width=1024&height=1024&seed=$seed&nologo=true&enhance=true"
+
+                val url = URL(urlString)
+                if (!url.protocol.equals("https", ignoreCase = true)) {
+                    throw IOException("Solo se permiten conexiones HTTPS seguras.")
+                }
+
+                val connection = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = POLLINATIONS_CONNECT_TIMEOUT_MS
+                    readTimeout = POLLINATIONS_READ_TIMEOUT_MS
+                    setRequestProperty("Accept", "image/*")
+                    instanceFollowRedirects = true
+                }
+
+                try {
+                    val statusCode = connection.responseCode
+                    if (statusCode !in 200..299) {
+                        val errorText = connection.errorStream
+                            ?.bufferedReader(Charsets.UTF_8)
+                            ?.use { it.readText() }
+                            .orEmpty()
+                            .take(180)
+                        Log.e(TAG, "Pollinations Flux HTTP $statusCode: $errorText")
+                        val friendly = when (statusCode) {
+                            429 -> "Flux (Gratis) alcanzó su límite temporal de solicitudes (HTTP 429). Espera unos segundos o prueba Nano Banana."
+                            401, 402, 403 -> "Pollinations Flux rechazó la solicitud (HTTP $statusCode). Prueba con otro motor de IA."
+                            else -> "Error HTTP $statusCode al generar la imagen con Flux (Gratis)."
+                        }
+                        throw IOException(friendly)
+                    }
+
+                    val imageBytes = connection.inputStream.use { it.readBytes() }
+                    if (imageBytes.isEmpty()) {
+                        throw IOException("Flux (Gratis) devolvió una respuesta vacía.")
+                    }
+                    BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)
+                        ?: throw IOException(
+                            "Flux (Gratis) no devolvió una imagen válida. Reintenta o cambia a Nano Banana."
+                        )
+                } finally {
+                    connection.disconnect()
+                }
+            }
+        }
+
     suspend fun generate3dAssetImage(
         description: String,
         category: GameAssetCategory,
         style: Game3dStyle,
         viewMode: Game3dViewMode,
+        engine: Model3dEngine = Model3dEngine.POLLINATIONS_FLUX,
         referenceBitmap: Bitmap? = null
     ): Pair<Bitmap, String> {
+        if (engine == Model3dEngine.POLLINATIONS_FLUX) {
+            if (referenceBitmap != null) {
+                throw IllegalArgumentException(
+                    "Flux (Gratis) solo genera imágenes desde texto. Quita la referencia o elige Nano Banana 2.1, Pro o Lite."
+                )
+            }
+            val promptText = build3dGameAssetPrompt(
+                description = description,
+                category = category,
+                style = style,
+                viewMode = viewMode,
+                hasReferenceImage = false
+            )
+            val bitmap = generateWithPollinationsFlux(promptText)
+            return bitmap to promptText
+        }
+
         val promptText = build3dGameAssetPrompt(
             description = description,
             category = category,
@@ -79,17 +175,18 @@ class Chepe3dImageService {
             hasReferenceImage = referenceBitmap != null
         )
 
+        val primaryModel = modelForEngine(engine)
         val response = try {
-            requestImage(primaryImageModel, promptText, referenceBitmap)
+            requestImage(primaryModel, promptText, referenceBitmap)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (!isTransientImageError(e)) {
+            if (engine == Model3dEngine.GEMINI_LITE_IMAGE || !isTransientImageError(e)) {
                 throw e
             }
             currentCoroutineContext().ensureActive()
-            Log.w(TAG, "Primary 3D image model hit transient/quota error; falling back to lite model", e)
-            requestImage(fallbackImageModel, promptText, referenceBitmap)
+            Log.w(TAG, "${engine.label} hit transient/quota error; falling back to lite model", e)
+            requestImage(liteImageModel, promptText, referenceBitmap)
         }
 
         val imagePart = response.candidates
@@ -101,7 +198,7 @@ class Chepe3dImageService {
 
         val generatedBitmap = imagePart?.image
             ?: throw IllegalStateException(
-                "El modelo no devolvió ninguna imagen. Verifica la conexión o el plan de facturación de Firebase."
+                "El modelo no devolvió ninguna imagen. Verifica la conexión, el plan Blaze de Firebase o prueba Flux (Gratis)."
             )
 
         return generatedBitmap to promptText

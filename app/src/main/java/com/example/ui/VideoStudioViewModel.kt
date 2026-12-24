@@ -5,6 +5,9 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ai.ChepeVideoStudioService
+import com.example.ai.FalVideoModelOption
+import com.example.ai.FalVideoService
+import com.example.ai.VideoAiProvider
 import com.example.ai.VideoAspectRatio
 import com.example.ai.VideoClipResult
 import com.example.ai.VideoGenre
@@ -49,6 +52,7 @@ class VideoStudioViewModel(application: Application) : AndroidViewModel(applicat
 
     private val scriptService = ChepeVideoStudioService()
     private val videoService = VivideoService()
+    private val falVideoService = FalVideoService()
 
     private val _uiState = MutableStateFlow<VideoStudioUiState>(VideoStudioUiState.Idle)
     val uiState: StateFlow<VideoStudioUiState> = _uiState.asStateFlow()
@@ -56,8 +60,11 @@ class VideoStudioViewModel(application: Application) : AndroidViewModel(applicat
     private val _videoClipState = MutableStateFlow<VideoClipState>(VideoClipState.Idle)
     val videoClipState: StateFlow<VideoClipState> = _videoClipState.asStateFlow()
 
-    val isVideoProviderConfigured: Boolean
+    val isVivideoConfigured: Boolean
         get() = videoService.isConfigured()
+
+    val isFalConfigured: Boolean
+        get() = falVideoService.isConfigured()
 
     private var activeClipJob: Job? = null
 
@@ -117,6 +124,8 @@ class VideoStudioViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun generateVideoClip(
+        provider: VideoAiProvider,
+        falModel: FalVideoModelOption,
         prompt: String,
         durationSeconds: Int,
         resolution: VivideoResolution,
@@ -130,41 +139,64 @@ class VideoStudioViewModel(application: Application) : AndroidViewModel(applicat
             return
         }
 
-        if (!videoService.isConfigured()) {
-            _videoClipState.value = VideoClipState.Error(
-                "Falta configurar VIVIDEO_API_KEY en el panel de Secrets de AI Studio para generar videos MP4 con Vivideo AI."
-            )
+        val providerConfigured = when (provider) {
+            VideoAiProvider.VIVIDEO -> videoService.isConfigured()
+            VideoAiProvider.FAL -> falVideoService.isConfigured()
+        }
+        if (!providerConfigured) {
+            val missingKeyMessage = when (provider) {
+                VideoAiProvider.VIVIDEO ->
+                    "Falta configurar VIVIDEO_API_KEY en el panel de Secrets de AI Studio para generar videos MP4 con Vivideo AI."
+                VideoAiProvider.FAL ->
+                    "Falta configurar FAL_KEY en el panel de Secrets de AI Studio para generar videos MP4 con fal.ai."
+            }
+            _videoClipState.value = VideoClipState.Error(missingKeyMessage)
             return
         }
 
         activeClipJob?.cancel()
         activeClipJob = viewModelScope.launch {
             _videoClipState.value = VideoClipState.Generating(
-                statusMessage = "Iniciando solicitud en Vivideo AI…",
+                statusMessage = "Iniciando solicitud en ${provider.label}…",
                 prompt = cleanedPrompt
             )
             try {
-                val result = videoService.generateVideo(
-                    prompt = cleanedPrompt,
-                    durationSeconds = durationSeconds,
-                    resolution = resolution,
-                    aspectRatio = aspectRatio.ratioLabel,
-                    onProgress = { statusLabel, taskId ->
-                        _videoClipState.value = VideoClipState.Generating(
-                            statusMessage = statusLabel,
-                            prompt = cleanedPrompt,
-                            taskId = taskId
-                        )
-                    }
-                )
+                val result = when (provider) {
+                    VideoAiProvider.VIVIDEO -> videoService.generateVideo(
+                        prompt = cleanedPrompt,
+                        durationSeconds = durationSeconds,
+                        resolution = resolution,
+                        aspectRatio = aspectRatio.ratioLabel,
+                        onProgress = { statusLabel, taskId ->
+                            _videoClipState.value = VideoClipState.Generating(
+                                statusMessage = statusLabel,
+                                prompt = cleanedPrompt,
+                                taskId = taskId
+                            )
+                        }
+                    )
+                    VideoAiProvider.FAL -> falVideoService.generateVideo(
+                        prompt = cleanedPrompt,
+                        modelOption = falModel,
+                        durationSeconds = durationSeconds,
+                        aspectRatio = aspectRatio.ratioLabel,
+                        onProgress = { statusLabel, taskId ->
+                            _videoClipState.value = VideoClipState.Generating(
+                                statusMessage = statusLabel,
+                                prompt = cleanedPrompt,
+                                taskId = taskId
+                            )
+                        }
+                    )
+                }
                 _videoClipState.value = VideoClipState.Success(result = result)
             } catch (e: CancellationException) {
                 _videoClipState.value = VideoClipState.Idle
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Vivideo generation failed", e)
+                Log.e(TAG, "${provider.label} generation failed", e)
                 _videoClipState.value = VideoClipState.Error(
-                    e.localizedMessage ?: "No se pudo generar el video en Vivideo AI."
+                    e.localizedMessage ?: "No se pudo generar el video en ${provider.label}."
                 )
             }
         }

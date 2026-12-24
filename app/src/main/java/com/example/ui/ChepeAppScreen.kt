@@ -309,7 +309,8 @@ fun ChepeAppScreen(
         ChepeVideoStudioSheet(
             uiState = videoStudioState,
             videoClipState = videoClipState,
-            isVideoProviderConfigured = videoStudioViewModel.isVideoProviderConfigured,
+            isVivideoConfigured = videoStudioViewModel.isVivideoConfigured,
+            isFalConfigured = videoStudioViewModel.isFalConfigured,
             onGenerate = { idea, type, hours, minutes, genre, ratio ->
                 videoStudioViewModel.generatePlan(
                     idea = idea,
@@ -320,8 +321,10 @@ fun ChepeAppScreen(
                     aspectRatio = ratio
                 )
             },
-            onGenerateVideoClip = { prompt, durationSeconds, resolution, ratio ->
+            onGenerateVideoClip = { provider, falModel, prompt, durationSeconds, resolution, ratio ->
                 videoStudioViewModel.generateVideoClip(
+                    provider = provider,
+                    falModel = falModel,
                     prompt = prompt,
                     durationSeconds = durationSeconds,
                     resolution = resolution,
@@ -367,12 +370,13 @@ fun ChepeAppScreen(
             onUseAssetAsReference = { asset -> model3dViewModel.useAssetAsReference(asset) },
             onSelectAsset = { id -> model3dViewModel.selectAsset(id) },
             onShowForm = { model3dViewModel.showForm() },
-            onGenerate = { description, category, style, viewMode ->
+            onGenerate = { description, category, style, viewMode, engine ->
                 model3dViewModel.generateAsset(
                     description = description,
                     category = category,
                     style = style,
-                    viewMode = viewMode
+                    viewMode = viewMode,
+                    engine = engine
                 )
             },
             onSaveAsset = { asset ->

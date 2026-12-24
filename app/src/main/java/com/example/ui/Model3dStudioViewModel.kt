@@ -14,6 +14,7 @@ import com.example.ai.Game3dStyle
 import com.example.ai.Game3dViewMode
 import com.example.ai.GameAssetCategory
 import com.example.ai.Generated3dAsset
+import com.example.ai.Model3dEngine
 import com.example.ai.toChepeUserErrorMessage
 import com.google.firebase.ai.type.QuotaExceededException
 import kotlinx.coroutines.CancellationException
@@ -92,13 +93,22 @@ class Model3dStudioViewModel(application: Application) : AndroidViewModel(applic
         description: String,
         category: GameAssetCategory,
         style: Game3dStyle,
-        viewMode: Game3dViewMode
+        viewMode: Game3dViewMode,
+        engine: Model3dEngine = Model3dEngine.POLLINATIONS_FLUX
     ) {
         val cleaned = description.trim()
         val refBitmap = _uiState.value.referenceBitmap
         if (cleaned.isEmpty() && refBitmap == null) {
             _uiState.update {
                 it.copy(errorMessage = "Describe tu modelo 3D o adjunta una imagen de referencia.")
+            }
+            return
+        }
+        if (refBitmap != null && !engine.supportsReferenceImage) {
+            _uiState.update {
+                it.copy(
+                    errorMessage = "${engine.label} solo genera desde texto. Quita la imagen de referencia o elige Nano Banana 2.1, Pro o Lite."
+                )
             }
             return
         }
@@ -115,6 +125,7 @@ class Model3dStudioViewModel(application: Application) : AndroidViewModel(applic
                     category = category,
                     style = style,
                     viewMode = viewMode,
+                    engine = engine,
                     referenceBitmap = refBitmap
                 )
                 val newAsset = Generated3dAsset(
@@ -127,7 +138,8 @@ class Model3dStudioViewModel(application: Application) : AndroidViewModel(applic
                     style = style,
                     viewMode = viewMode,
                     bitmap = bitmap,
-                    promptUsed = promptUsed
+                    promptUsed = promptUsed,
+                    engineLabel = engine.label
                 )
                 _uiState.update { current ->
                     current.copy(
@@ -142,7 +154,7 @@ class Model3dStudioViewModel(application: Application) : AndroidViewModel(applic
                 _uiState.update {
                     it.copy(
                         isGenerating = false,
-                        errorMessage = "La generación tardó más de 60 segundos. Reintenta con una descripción más sencilla."
+                        errorMessage = "La generación tardó más de 60 segundos con ${engine.label}. Reintenta o cambia de motor."
                     )
                 }
             } catch (e: QuotaExceededException) {
@@ -150,21 +162,27 @@ class Model3dStudioViewModel(application: Application) : AndroidViewModel(applic
                 _uiState.update {
                     it.copy(
                         isGenerating = false,
-                        errorMessage = "Se alcanzó el límite de cuota para generación de imágenes. Verifica que tu proyecto Firebase tenga el plan Blaze activo o intenta más tarde."
+                        errorMessage = "Se alcanzó el límite de cuota de Firebase para ${engine.label}. Puedes cambiar a Flux (Gratis) o verificar el plan Blaze."
                     )
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "3D asset generation failed", e)
+                Log.e(TAG, "3D asset generation failed with ${engine.label}", e)
+                val message = if (engine == Model3dEngine.POLLINATIONS_FLUX) {
+                    e.localizedMessage
+                        ?: "No se pudo generar la imagen con Flux (Gratis). Revisa tu conexión o prueba Nano Banana."
+                } else {
+                    toChepeUserErrorMessage(
+                        error = e,
+                        defaultMessage = "No se pudo generar la imagen 3D con ${engine.label}. Revisa la conexión, el plan Blaze o prueba Flux (Gratis).",
+                        isImageGeneration = true
+                    )
+                }
                 _uiState.update {
                     it.copy(
                         isGenerating = false,
-                        errorMessage = toChepeUserErrorMessage(
-                            error = e,
-                            defaultMessage = "No se pudo generar la imagen 3D. Revisa la conexión y el plan Blaze de Firebase.",
-                            isImageGeneration = true
-                        )
+                        errorMessage = message
                     )
                 }
             }

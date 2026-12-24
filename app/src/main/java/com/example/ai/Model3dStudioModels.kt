@@ -91,6 +91,38 @@ enum class Game3dViewMode(val id: String, val label: String, val promptFragment:
     )
 }
 
+enum class Model3dEngine(
+    val id: String,
+    val label: String,
+    val providerHint: String,
+    val supportsReferenceImage: Boolean
+) {
+    POLLINATIONS_FLUX(
+        id = "pollinations_flux",
+        label = "Flux (Gratis)",
+        providerHint = "Sin clave",
+        supportsReferenceImage = false
+    ),
+    GEMINI_NANO_BANANA(
+        id = "gemini_nano_banana",
+        label = "Nano Banana 2.1",
+        providerHint = "Firebase",
+        supportsReferenceImage = true
+    ),
+    GEMINI_PRO_IMAGE(
+        id = "gemini_pro_image",
+        label = "Nano Banana Pro",
+        providerHint = "Firebase HD",
+        supportsReferenceImage = true
+    ),
+    GEMINI_LITE_IMAGE(
+        id = "gemini_lite_image",
+        label = "Nano Banana Lite",
+        providerHint = "Firebase rápido",
+        supportsReferenceImage = true
+    )
+}
+
 data class Generated3dAsset(
     val id: Long,
     val title: String,
@@ -100,6 +132,7 @@ data class Generated3dAsset(
     val viewMode: Game3dViewMode,
     val bitmap: Bitmap,
     val promptUsed: String,
+    val engineLabel: String = Model3dEngine.POLLINATIONS_FLUX.label,
     val createdAt: Long = System.currentTimeMillis()
 )
 
