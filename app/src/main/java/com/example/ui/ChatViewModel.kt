@@ -6,9 +6,13 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.ai.ChatAiProvider
 import com.example.ai.ChatHistoryTurn
 import com.example.ai.ChepeAiService
 import com.example.ai.ChepeSpecialty
+import com.example.ai.DeepSeekChatService
+import com.example.ai.MistralChatService
+import com.example.ai.OpenAiChatService
 import com.example.ai.toChepeUserErrorMessage
 import com.example.data.ChatRepository
 import com.example.data.local.ChepeDatabase
@@ -40,12 +44,19 @@ data class ChatUiState(
     val isProcessingImage: Boolean = false,
     val errorMessage: String? = null,
     val canRetryLastTurn: Boolean = false,
-    val isDarkTheme: Boolean = true
+    val isDarkTheme: Boolean = true,
+    val selectedChatProvider: ChatAiProvider = ChatAiProvider.GEMINI,
+    val isDeepSeekConfigured: Boolean = false,
+    val isOpenAiConfigured: Boolean = false,
+    val isMistralConfigured: Boolean = false
 )
 
 class ChatViewModel(
     private val repository: ChatRepository,
-    private val aiService: ChepeAiService
+    private val aiService: ChepeAiService,
+    private val deepSeekService: DeepSeekChatService = DeepSeekChatService(),
+    private val openAiService: OpenAiChatService = OpenAiChatService(),
+    private val mistralService: MistralChatService = MistralChatService()
 ) : ViewModel() {
 
     private val activeConversationIdFlow = MutableStateFlow<Long?>(null)
@@ -57,6 +68,7 @@ class ChatViewModel(
     private val errorMessageFlow = MutableStateFlow<String?>(null)
     private val canRetryFlow = MutableStateFlow(false)
     private val isDarkThemeFlow = MutableStateFlow(true)
+    private val selectedChatProviderFlow = MutableStateFlow(ChatAiProvider.GEMINI)
 
     private var activeGenerationJob: Job? = null
 
@@ -81,7 +93,8 @@ class ChatViewModel(
         isProcessingImageFlow,
         errorMessageFlow,
         canRetryFlow,
-        isDarkThemeFlow
+        isDarkThemeFlow,
+        selectedChatProviderFlow
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         ChatUiState(
@@ -95,12 +108,20 @@ class ChatViewModel(
             isProcessingImage = values[7] as Boolean,
             errorMessage = values[8] as String?,
             canRetryLastTurn = values[9] as Boolean,
-            isDarkTheme = values[10] as Boolean
+            isDarkTheme = values[10] as Boolean,
+            selectedChatProvider = values[11] as ChatAiProvider,
+            isDeepSeekConfigured = deepSeekService.isConfigured(),
+            isOpenAiConfigured = openAiService.isConfigured(),
+            isMistralConfigured = mistralService.isConfigured()
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
-        initialValue = ChatUiState()
+        initialValue = ChatUiState(
+            isDeepSeekConfigured = deepSeekService.isConfigured(),
+            isOpenAiConfigured = openAiService.isConfigured(),
+            isMistralConfigured = mistralService.isConfigured()
+        )
     )
 
     fun toggleTheme() {
@@ -109,6 +130,10 @@ class ChatViewModel(
 
     fun setDarkTheme(dark: Boolean) {
         isDarkThemeFlow.value = dark
+    }
+
+    fun selectChatProvider(provider: ChatAiProvider) {
+        selectedChatProviderFlow.value = provider
     }
 
     fun selectSpecialty(specialty: ChepeSpecialty) {
@@ -310,15 +335,47 @@ class ChatViewModel(
                 null
             }
 
-            val fullReply = aiService.streamChatReply(
-                historyTurns = historyTurns,
-                userPrompt = userPrompt,
-                attachedImage = bitmap,
-                specialty = specialty,
-                onPartialText = { partial ->
-                    streamingTextFlow.value = partial.ifEmpty { null }
-                }
-            )
+            val activeProvider = selectedChatProviderFlow.value
+            val fullReply = when (activeProvider) {
+                ChatAiProvider.GEMINI -> aiService.streamChatReply(
+                    historyTurns = historyTurns,
+                    userPrompt = userPrompt,
+                    attachedImage = bitmap,
+                    specialty = specialty,
+                    onPartialText = { partial ->
+                        streamingTextFlow.value = partial.ifEmpty { null }
+                    }
+                )
+                ChatAiProvider.CHATGPT -> openAiService.streamChatReply(
+                    historyTurns = historyTurns,
+                    userPrompt = userPrompt,
+                    attachedImage = bitmap,
+                    specialty = specialty,
+                    onPartialText = { partial ->
+                        streamingTextFlow.value = partial.ifEmpty { null }
+                    }
+                )
+                ChatAiProvider.DEEPSEEK_CHAT,
+                ChatAiProvider.DEEPSEEK_REASONER -> deepSeekService.streamChatReply(
+                    provider = activeProvider,
+                    historyTurns = historyTurns,
+                    userPrompt = userPrompt,
+                    attachedImage = bitmap,
+                    specialty = specialty,
+                    onPartialText = { partial ->
+                        streamingTextFlow.value = partial.ifEmpty { null }
+                    }
+                )
+                ChatAiProvider.MISTRAL -> mistralService.streamChatReply(
+                    historyTurns = historyTurns,
+                    userPrompt = userPrompt,
+                    attachedImage = bitmap,
+                    specialty = specialty,
+                    onPartialText = { partial ->
+                        streamingTextFlow.value = partial.ifEmpty { null }
+                    }
+                )
+            }
             bitmap?.recycle()
 
             if (fullReply.isNotBlank()) {
@@ -337,17 +394,23 @@ class ChatViewModel(
                 canRetryFlow.value = true
             }
         } catch (e: TimeoutCancellationException) {
-            Log.e(TAG, "AI inference timed out after fallback attempt", e)
-            errorMessageFlow.value = "La respuesta superó el límite de 30 segundos. Verifica tu conexión y reintenta."
+            Log.e(TAG, "AI inference timed out", e)
+            val limitLabel = if (selectedChatProviderFlow.value == ChatAiProvider.GEMINI) "30" else "45"
+            errorMessageFlow.value = "La respuesta superó el límite de $limitLabel segundos. Verifica tu conexión y reintenta."
             canRetryFlow.value = true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Firebase AI inference failed", e)
-            errorMessageFlow.value = toChepeUserErrorMessage(
-                error = e,
-                defaultMessage = "Error al conectar con CHEPE IA. Revisa tu conexión e inténtalo de nuevo."
-            )
+            val activeProvider = selectedChatProviderFlow.value
+            Log.e(TAG, "AI inference failed with ${activeProvider.label}", e)
+            errorMessageFlow.value = if (activeProvider == ChatAiProvider.GEMINI) {
+                toChepeUserErrorMessage(
+                    error = e,
+                    defaultMessage = "Error al conectar con CHEPE IA. Revisa tu conexión e inténtalo de nuevo."
+                )
+            } else {
+                e.localizedMessage ?: "Error al conectar con ${activeProvider.label}."
+            }
             canRetryFlow.value = true
         }
     }

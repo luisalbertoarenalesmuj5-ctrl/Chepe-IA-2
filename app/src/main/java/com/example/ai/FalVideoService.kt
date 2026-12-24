@@ -20,7 +20,8 @@ private const val MAX_PROMPT_LENGTH = 2_000
 
 enum class VideoAiProvider(val id: String, val label: String) {
     VIVIDEO("vivideo", "Vivideo AI"),
-    FAL("fal", "fal.ai")
+    FAL("fal", "fal.ai"),
+    MAGIC_HOUR("magic_hour", "Magic Hour")
 }
 
 enum class FalVideoModelOption(val path: String, val label: String) {

@@ -101,6 +101,7 @@ fun ChepeVideoStudioSheet(
     videoClipState: VideoClipState,
     isVivideoConfigured: Boolean,
     isFalConfigured: Boolean,
+    isMagicHourConfigured: Boolean,
     onGenerate: (
         idea: String,
         projectType: VideoProjectType,
@@ -226,20 +227,21 @@ fun ChepeVideoStudioSheet(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "Chepe IA diseña guiones y escenas por minuto u hora, y renderiza clips reales en MP4 con Vivideo AI (VIVIDEO_API_KEY) o fal.ai — LTX 2.3 / Kling O3 (FAL_KEY) en Secrets de AI Studio.",
+                        text = "Chepe IA diseña guiones y escenas por minuto u hora, y renderiza clips reales en MP4 con Vivideo AI (VIVIDEO_API_KEY), fal.ai — LTX 2.3 / Kling O3 (FAL_KEY) o Magic Hour (MAGIC_HOUR_API_KEY) en Secrets de AI Studio.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
-            // Real MP4 video clip panel powered by Vivideo AI or fal.ai
+            // Real MP4 video clip panel powered by Vivideo AI, fal.ai, or Magic Hour
             VideoClipPanel(
                 videoClipState = videoClipState,
                 selectedProvider = selectedProvider,
                 selectedFalModel = selectedFalModel,
                 isVivideoConfigured = isVivideoConfigured,
                 isFalConfigured = isFalConfigured,
+                isMagicHourConfigured = isMagicHourConfigured,
                 selectedDurationSeconds = selectedClipDuration,
                 selectedResolution = selectedResolution,
                 onSelectProvider = { selectedProviderName = it.name },

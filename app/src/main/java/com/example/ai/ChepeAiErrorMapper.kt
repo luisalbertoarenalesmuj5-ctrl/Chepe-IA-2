@@ -58,11 +58,20 @@ fun isTransientImageError(error: Exception): Boolean {
     return false
 }
 
+fun isAppCheckError(error: Exception): Boolean {
+    val message = error.message.orEmpty().lowercase()
+    return "app check" in message || "appcheck" in message
+}
+
 fun toChepeUserErrorMessage(
     error: Exception,
     defaultMessage: String,
     isImageGeneration: Boolean = false
 ): String {
+    if (isAppCheckError(error)) {
+        val raw = error.localizedMessage.orEmpty()
+        return "Token de seguridad de Firebase App Check inválido. Si instalaste el APK fuera de AI Studio, asegúrate de usar la versión más reciente o registra este dispositivo en Firebase Console (App Check).${if (raw.isNotBlank()) "\nDetalle: $raw" else ""}"
+    }
     if (isImageGeneration && (isQuotaError(error) || isBillingError(error))) {
         return "Se alcanzó el límite de cuota o facturación de Firebase para generar imágenes 3D. Esta función requiere el plan Blaze (pago por uso) en Firebase Console o esperar a que se restablezca tu cuota."
     }

@@ -72,7 +72,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
+import com.example.ai.ChatAiProvider
 import com.example.ai.ChepeSpecialty
+import com.example.ui.components.ChatProviderChipRow
 import com.example.ui.components.Chepe3dStudioSheet
 import com.example.ui.components.ChepeCapabilitiesSheet
 import com.example.ui.components.ChepeComposerBar
@@ -224,6 +226,9 @@ fun ChepeAppScreen(
                 onSelectSpecialty = { specialty ->
                     viewModel.selectSpecialty(specialty)
                 },
+                onSelectChatProvider = { provider ->
+                    viewModel.selectChatProvider(provider)
+                },
                 onHeroActionClicked = { pill ->
                     when {
                         pill.opensModesSheet -> showModesSheet = true
@@ -299,6 +304,11 @@ fun ChepeAppScreen(
         ChepeSettingsSheet(
             isDarkTheme = uiState.isDarkTheme,
             hasConversations = uiState.conversations.isNotEmpty(),
+            selectedChatProvider = uiState.selectedChatProvider,
+            isOpenAiConfigured = uiState.isOpenAiConfigured,
+            isDeepSeekConfigured = uiState.isDeepSeekConfigured,
+            isMistralConfigured = uiState.isMistralConfigured,
+            onSelectChatProvider = { provider -> viewModel.selectChatProvider(provider) },
             onToggleTheme = { dark -> viewModel.setDarkTheme(dark) },
             onClearAllConversations = { viewModel.clearAllConversations() },
             onDismiss = { showSettingsSheet = false }
@@ -311,6 +321,7 @@ fun ChepeAppScreen(
             videoClipState = videoClipState,
             isVivideoConfigured = videoStudioViewModel.isVivideoConfigured,
             isFalConfigured = videoStudioViewModel.isFalConfigured,
+            isMagicHourConfigured = videoStudioViewModel.isMagicHourConfigured,
             onGenerate = { idea, type, hours, minutes, genre, ratio ->
                 videoStudioViewModel.generatePlan(
                     idea = idea,
@@ -416,6 +427,7 @@ private fun ChepeWorkspaceScaffold(
     onOpenSearch: () -> Unit,
     onToggleTheme: () -> Unit,
     onSelectSpecialty: (ChepeSpecialty) -> Unit,
+    onSelectChatProvider: (ChatAiProvider) -> Unit,
     onHeroActionClicked: (HeroActionPill) -> Unit,
     onOpenVideoStudio: () -> Unit,
     onOpen3dStudio: () -> Unit,
@@ -546,6 +558,14 @@ private fun ChepeWorkspaceScaffold(
                             }
                         }
                     }
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ChatProviderChipRow(
+                    selectedProvider = uiState.selectedChatProvider,
+                    isOpenAiConfigured = uiState.isOpenAiConfigured,
+                    isDeepSeekConfigured = uiState.isDeepSeekConfigured,
+                    isMistralConfigured = uiState.isMistralConfigured,
+                    onSelectProvider = onSelectChatProvider
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }

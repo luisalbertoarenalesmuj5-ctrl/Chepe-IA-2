@@ -123,6 +123,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.ai.ChatAiProvider
 import com.example.ai.ChepeSpecialty
 import com.example.data.local.ConversationEntity
 import com.example.data.local.MessageEntity
@@ -130,6 +131,7 @@ import com.example.ui.theme.CyanGlowAccent
 import com.example.ui.theme.ElectricBlueBright
 import com.example.ui.theme.ElectricBluePrimary
 import com.example.ui.theme.GoldCrown
+import com.example.ui.theme.OnlineGreen
 import com.example.ui.theme.SpaceGroteskFontFamily
 import kotlinx.coroutines.delay
 import java.io.File
@@ -1658,11 +1660,83 @@ fun ChepeSearchSheet(
     }
 }
 
+@Composable
+fun ChatProviderChipRow(
+    selectedProvider: ChatAiProvider,
+    isOpenAiConfigured: Boolean,
+    isDeepSeekConfigured: Boolean,
+    isMistralConfigured: Boolean,
+    onSelectProvider: (ChatAiProvider) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items(ChatAiProvider.entries, key = { it.id }) { provider ->
+                val isSelected = provider == selectedProvider
+                val isConfigured = when (provider) {
+                    ChatAiProvider.GEMINI -> true
+                    ChatAiProvider.CHATGPT -> isOpenAiConfigured
+                    ChatAiProvider.DEEPSEEK_CHAT,
+                    ChatAiProvider.DEEPSEEK_REASONER -> isDeepSeekConfigured
+                    ChatAiProvider.MISTRAL -> isMistralConfigured
+                }
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { onSelectProvider(provider) },
+                    label = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        when {
+                                            isConfigured && isSelected -> CyanGlowAccent
+                                            isConfigured -> OnlineGreen
+                                            else -> MaterialTheme.colorScheme.error.copy(alpha = 0.75f)
+                                        }
+                                    )
+                            )
+                            Text(
+                                text = provider.label,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                                ),
+                                maxLines = 1
+                            )
+                        }
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = CyanGlowAccent
+                    ),
+                    modifier = Modifier.testTag("top_chat_provider_${provider.id}")
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChepeSettingsSheet(
     isDarkTheme: Boolean,
     hasConversations: Boolean,
+    selectedChatProvider: ChatAiProvider,
+    isOpenAiConfigured: Boolean,
+    isDeepSeekConfigured: Boolean,
+    isMistralConfigured: Boolean,
+    onSelectChatProvider: (ChatAiProvider) -> Unit,
     onToggleTheme: (Boolean) -> Unit,
     onClearAllConversations: () -> Unit,
     onDismiss: () -> Unit
@@ -1682,6 +1756,93 @@ fun ChepeSettingsSheet(
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface
             )
+
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                val isProviderReady = when (selectedChatProvider) {
+                    ChatAiProvider.GEMINI -> true
+                    ChatAiProvider.CHATGPT -> isOpenAiConfigured
+                    ChatAiProvider.DEEPSEEK_CHAT,
+                    ChatAiProvider.DEEPSEEK_REASONER -> isDeepSeekConfigured
+                    ChatAiProvider.MISTRAL -> isMistralConfigured
+                }
+                val missingSecretName = when (selectedChatProvider) {
+                    ChatAiProvider.CHATGPT -> "OPENAI_API_KEY"
+                    ChatAiProvider.DEEPSEEK_CHAT,
+                    ChatAiProvider.DEEPSEEK_REASONER -> "DEEPSEEK_API_KEY"
+                    ChatAiProvider.MISTRAL -> "MISTRAL_API_KEY"
+                    ChatAiProvider.GEMINI -> null
+                }
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Motor de chat IA",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = selectedChatProvider.subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (isProviderReady) {
+                                OnlineGreen.copy(alpha = 0.16f)
+                            } else {
+                                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
+                            }
+                        ) {
+                            Text(
+                                text = if (isProviderReady) "Conectado" else "Sin clave",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isProviderReady) {
+                                    OnlineGreen
+                                } else {
+                                    MaterialTheme.colorScheme.onErrorContainer
+                                },
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(ChatAiProvider.entries, key = { it.id }) { provider ->
+                            FilterChip(
+                                selected = provider == selectedChatProvider,
+                                onClick = { onSelectChatProvider(provider) },
+                                label = { Text(provider.label, style = MaterialTheme.typography.labelMedium) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = CyanGlowAccent
+                                ),
+                                modifier = Modifier.testTag("chat_provider_${provider.id}")
+                            )
+                        }
+                    }
+
+                    if (!isProviderReady && missingSecretName != null) {
+                        Text(
+                            text = "Agrega $missingSecretName en el panel de Secrets de AI Studio para activar ${selectedChatProvider.label}.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
 
             Surface(
                 shape = RoundedCornerShape(14.dp),

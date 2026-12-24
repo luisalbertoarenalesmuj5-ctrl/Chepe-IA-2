@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.ai.ChepeVideoStudioService
 import com.example.ai.FalVideoModelOption
 import com.example.ai.FalVideoService
+import com.example.ai.MagicHourResolution
+import com.example.ai.MagicHourVideoService
 import com.example.ai.VideoAiProvider
 import com.example.ai.VideoAspectRatio
 import com.example.ai.VideoClipResult
@@ -53,6 +55,7 @@ class VideoStudioViewModel(application: Application) : AndroidViewModel(applicat
     private val scriptService = ChepeVideoStudioService()
     private val videoService = VivideoService()
     private val falVideoService = FalVideoService()
+    private val magicHourVideoService = MagicHourVideoService()
 
     private val _uiState = MutableStateFlow<VideoStudioUiState>(VideoStudioUiState.Idle)
     val uiState: StateFlow<VideoStudioUiState> = _uiState.asStateFlow()
@@ -65,6 +68,9 @@ class VideoStudioViewModel(application: Application) : AndroidViewModel(applicat
 
     val isFalConfigured: Boolean
         get() = falVideoService.isConfigured()
+
+    val isMagicHourConfigured: Boolean
+        get() = magicHourVideoService.isConfigured()
 
     private var activeClipJob: Job? = null
 
@@ -142,6 +148,7 @@ class VideoStudioViewModel(application: Application) : AndroidViewModel(applicat
         val providerConfigured = when (provider) {
             VideoAiProvider.VIVIDEO -> videoService.isConfigured()
             VideoAiProvider.FAL -> falVideoService.isConfigured()
+            VideoAiProvider.MAGIC_HOUR -> magicHourVideoService.isConfigured()
         }
         if (!providerConfigured) {
             val missingKeyMessage = when (provider) {
@@ -149,6 +156,8 @@ class VideoStudioViewModel(application: Application) : AndroidViewModel(applicat
                     "Falta configurar VIVIDEO_API_KEY en el panel de Secrets de AI Studio para generar videos MP4 con Vivideo AI."
                 VideoAiProvider.FAL ->
                     "Falta configurar FAL_KEY en el panel de Secrets de AI Studio para generar videos MP4 con fal.ai."
+                VideoAiProvider.MAGIC_HOUR ->
+                    "Falta configurar MAGIC_HOUR_API_KEY en el panel de Secrets de AI Studio para generar videos MP4 con Magic Hour."
             }
             _videoClipState.value = VideoClipState.Error(missingKeyMessage)
             return
@@ -179,6 +188,23 @@ class VideoStudioViewModel(application: Application) : AndroidViewModel(applicat
                         prompt = cleanedPrompt,
                         modelOption = falModel,
                         durationSeconds = durationSeconds,
+                        aspectRatio = aspectRatio.ratioLabel,
+                        onProgress = { statusLabel, taskId ->
+                            _videoClipState.value = VideoClipState.Generating(
+                                statusMessage = statusLabel,
+                                prompt = cleanedPrompt,
+                                taskId = taskId
+                            )
+                        }
+                    )
+                    VideoAiProvider.MAGIC_HOUR -> magicHourVideoService.generateVideo(
+                        prompt = cleanedPrompt,
+                        durationSeconds = durationSeconds,
+                        resolution = if (resolution == VivideoResolution.FULL_HD_1080P) {
+                            MagicHourResolution.HD_720P
+                        } else {
+                            MagicHourResolution.SD_480P
+                        },
                         aspectRatio = aspectRatio.ratioLabel,
                         onProgress = { statusLabel, taskId ->
                             _videoClipState.value = VideoClipState.Generating(
