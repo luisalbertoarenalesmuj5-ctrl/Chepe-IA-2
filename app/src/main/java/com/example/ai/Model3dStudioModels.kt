@@ -105,20 +105,20 @@ enum class Model3dEngine(
     ),
     GEMINI_NANO_BANANA(
         id = "gemini_nano_banana",
-        label = "Nano Banana 2.1",
-        providerHint = "Firebase",
+        label = "Nano Banana",
+        providerHint = "GEMINI_API_KEY",
         supportsReferenceImage = true
     ),
     GEMINI_PRO_IMAGE(
         id = "gemini_pro_image",
         label = "Nano Banana Pro",
-        providerHint = "Firebase HD",
+        providerHint = "GEMINI_API_KEY · HD",
         supportsReferenceImage = true
     ),
     GEMINI_LITE_IMAGE(
         id = "gemini_lite_image",
-        label = "Nano Banana Lite",
-        providerHint = "Firebase rápido",
+        label = "Nano Banana Rápido",
+        providerHint = "GEMINI_API_KEY · rápido",
         supportsReferenceImage = true
     )
 }

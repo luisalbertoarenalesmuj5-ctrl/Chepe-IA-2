@@ -31,7 +31,7 @@ enum class ChatAiProvider(
         id = "gemini",
         label = "Gemini",
         modelId = null,
-        subtitle = "Firebase AI Logic · Texto e imágenes"
+        subtitle = "GEMINI_API_KEY · Texto e imágenes"
     ),
     CHATGPT(
         id = "chatgpt",

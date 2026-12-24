@@ -201,7 +201,7 @@ fun Chepe3dStudioSheet(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "Genera imágenes 3D (1024×1024) listas para Blender, Unity y Godot. Elige entre Flux (Gratis, sin clave) o los 3 motores Nano Banana de Firebase (aceptan imagen de referencia).",
+                        text = "Genera imágenes 3D (1024×1024) listas para Blender, Unity y Godot. Elige entre Flux (Gratis, sin clave) o los motores Nano Banana de Gemini (requieren GEMINI_API_KEY y aceptan imagen de referencia).",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

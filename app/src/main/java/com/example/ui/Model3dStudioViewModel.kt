@@ -16,7 +16,6 @@ import com.example.ai.GameAssetCategory
 import com.example.ai.Generated3dAsset
 import com.example.ai.Model3dEngine
 import com.example.ai.toChepeUserErrorMessage
-import com.google.firebase.ai.type.QuotaExceededException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -157,14 +156,6 @@ class Model3dStudioViewModel(application: Application) : AndroidViewModel(applic
                         errorMessage = "La generación tardó más de 60 segundos con ${engine.label}. Reintenta o cambia de motor."
                     )
                 }
-            } catch (e: QuotaExceededException) {
-                Log.e(TAG, "Quota exceeded for image generation", e)
-                _uiState.update {
-                    it.copy(
-                        isGenerating = false,
-                        errorMessage = "Se alcanzó el límite de cuota de Firebase para ${engine.label}. Puedes cambiar a Flux (Gratis) o verificar el plan Blaze."
-                    )
-                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -175,7 +166,7 @@ class Model3dStudioViewModel(application: Application) : AndroidViewModel(applic
                 } else {
                     toChepeUserErrorMessage(
                         error = e,
-                        defaultMessage = "No se pudo generar la imagen 3D con ${engine.label}. Revisa la conexión, el plan Blaze o prueba Flux (Gratis).",
+                        defaultMessage = "No se pudo generar la imagen 3D con ${engine.label}. Verifica GEMINI_API_KEY o prueba Flux (Gratis).",
                         isImageGeneration = true
                     )
                 }

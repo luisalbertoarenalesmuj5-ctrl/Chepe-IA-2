@@ -1663,6 +1663,7 @@ fun ChepeSearchSheet(
 @Composable
 fun ChatProviderChipRow(
     selectedProvider: ChatAiProvider,
+    isGeminiConfigured: Boolean,
     isOpenAiConfigured: Boolean,
     isDeepSeekConfigured: Boolean,
     isMistralConfigured: Boolean,
@@ -1681,7 +1682,7 @@ fun ChatProviderChipRow(
             items(ChatAiProvider.entries, key = { it.id }) { provider ->
                 val isSelected = provider == selectedProvider
                 val isConfigured = when (provider) {
-                    ChatAiProvider.GEMINI -> true
+                    ChatAiProvider.GEMINI -> isGeminiConfigured
                     ChatAiProvider.CHATGPT -> isOpenAiConfigured
                     ChatAiProvider.DEEPSEEK_CHAT,
                     ChatAiProvider.DEEPSEEK_REASONER -> isDeepSeekConfigured
@@ -1733,6 +1734,7 @@ fun ChepeSettingsSheet(
     isDarkTheme: Boolean,
     hasConversations: Boolean,
     selectedChatProvider: ChatAiProvider,
+    isGeminiConfigured: Boolean,
     isOpenAiConfigured: Boolean,
     isDeepSeekConfigured: Boolean,
     isMistralConfigured: Boolean,
@@ -1764,18 +1766,18 @@ fun ChepeSettingsSheet(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 val isProviderReady = when (selectedChatProvider) {
-                    ChatAiProvider.GEMINI -> true
+                    ChatAiProvider.GEMINI -> isGeminiConfigured
                     ChatAiProvider.CHATGPT -> isOpenAiConfigured
                     ChatAiProvider.DEEPSEEK_CHAT,
                     ChatAiProvider.DEEPSEEK_REASONER -> isDeepSeekConfigured
                     ChatAiProvider.MISTRAL -> isMistralConfigured
                 }
                 val missingSecretName = when (selectedChatProvider) {
+                    ChatAiProvider.GEMINI -> "GEMINI_API_KEY"
                     ChatAiProvider.CHATGPT -> "OPENAI_API_KEY"
                     ChatAiProvider.DEEPSEEK_CHAT,
                     ChatAiProvider.DEEPSEEK_REASONER -> "DEEPSEEK_API_KEY"
                     ChatAiProvider.MISTRAL -> "MISTRAL_API_KEY"
-                    ChatAiProvider.GEMINI -> null
                 }
                 Column(
                     modifier = Modifier.padding(14.dp),

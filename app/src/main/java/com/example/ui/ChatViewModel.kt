@@ -46,6 +46,7 @@ data class ChatUiState(
     val canRetryLastTurn: Boolean = false,
     val isDarkTheme: Boolean = true,
     val selectedChatProvider: ChatAiProvider = ChatAiProvider.GEMINI,
+    val isGeminiConfigured: Boolean = false,
     val isDeepSeekConfigured: Boolean = false,
     val isOpenAiConfigured: Boolean = false,
     val isMistralConfigured: Boolean = false
@@ -110,6 +111,7 @@ class ChatViewModel(
             canRetryLastTurn = values[9] as Boolean,
             isDarkTheme = values[10] as Boolean,
             selectedChatProvider = values[11] as ChatAiProvider,
+            isGeminiConfigured = aiService.isConfigured(),
             isDeepSeekConfigured = deepSeekService.isConfigured(),
             isOpenAiConfigured = openAiService.isConfigured(),
             isMistralConfigured = mistralService.isConfigured()
@@ -118,6 +120,7 @@ class ChatViewModel(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = ChatUiState(
+            isGeminiConfigured = aiService.isConfigured(),
             isDeepSeekConfigured = deepSeekService.isConfigured(),
             isOpenAiConfigured = openAiService.isConfigured(),
             isMistralConfigured = mistralService.isConfigured()

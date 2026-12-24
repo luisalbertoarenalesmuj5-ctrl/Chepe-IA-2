@@ -7,20 +7,18 @@ import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.util.Base64
 import android.util.Log
-import com.google.firebase.Firebase
-import com.google.firebase.ai.GenerativeModel
-import com.google.firebase.ai.ai
-import com.google.firebase.ai.type.ImagePart
-import com.google.firebase.ai.type.ResponseModality
-import com.google.firebase.ai.type.content
-import com.google.firebase.ai.type.generationConfig
+import com.example.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -28,9 +26,10 @@ import java.net.URLEncoder
 import kotlin.random.Random
 
 private const val TAG = "Chepe3dImageService"
-private const val NANO_BANANA_MODEL_NAME = "gemini-nano-banana-2.1"
-private const val PRO_IMAGE_MODEL_NAME = "gemini-3-pro-image"
-private const val LITE_IMAGE_MODEL_NAME = "gemini-3.1-flash-lite-image"
+private const val GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
+private const val NANO_BANANA_MODEL_NAME = "gemini-2.5-flash-image"
+private const val PRO_IMAGE_MODEL_NAME = "gemini-3-pro-image-preview"
+private const val LITE_IMAGE_MODEL_NAME = "gemini-2.5-flash-image"
 private const val POLLINATIONS_BASE_URL = "https://image.pollinations.ai/prompt"
 private const val POLLINATIONS_MAX_PROMPT_CHARS = 900
 private const val POLLINATIONS_CONNECT_TIMEOUT_MS = 20_000
@@ -38,50 +37,135 @@ private const val POLLINATIONS_READ_TIMEOUT_MS = 60_000
 private const val IMAGE_TIMEOUT_MS = 60_000L
 
 class Chepe3dImageService {
-    private fun createImageModel(modelName: String): GenerativeModel {
-        // Minimal safe baseline omitting imageConfig -> reliable 1:1 1K (1024x1024) for game assets.
-        val config = generationConfig {
-            responseModalities = listOf(ResponseModality.IMAGE)
-        }
-        return Firebase.ai.generativeModel(
-            modelName = modelName,
-            generationConfig = config
-        )
+
+    private fun apiKey(): String = BuildConfig.GEMINI_API_KEY.trim()
+
+    fun isGeminiConfigured(): Boolean {
+        val key = apiKey()
+        return key.isNotBlank() &&
+            key != "MY_GEMINI_API_KEY" &&
+            !key.startsWith("MY_")
     }
 
-    private val nanoBananaModel: GenerativeModel by lazy {
-        createImageModel(NANO_BANANA_MODEL_NAME)
-    }
-
-    private val proImageModel: GenerativeModel by lazy {
-        createImageModel(PRO_IMAGE_MODEL_NAME)
-    }
-
-    private val liteImageModel: GenerativeModel by lazy {
-        createImageModel(LITE_IMAGE_MODEL_NAME)
-    }
-
-    private fun modelForEngine(engine: Model3dEngine): GenerativeModel = when (engine) {
-        Model3dEngine.GEMINI_PRO_IMAGE -> proImageModel
-        Model3dEngine.GEMINI_LITE_IMAGE -> liteImageModel
+    private fun modelNameForEngine(engine: Model3dEngine): String = when (engine) {
+        Model3dEngine.GEMINI_PRO_IMAGE -> PRO_IMAGE_MODEL_NAME
+        Model3dEngine.GEMINI_LITE_IMAGE -> LITE_IMAGE_MODEL_NAME
         Model3dEngine.GEMINI_NANO_BANANA,
-        Model3dEngine.POLLINATIONS_FLUX -> nanoBananaModel
+        Model3dEngine.POLLINATIONS_FLUX -> NANO_BANANA_MODEL_NAME
     }
 
-    private suspend fun requestImage(
-        model: GenerativeModel,
+    private suspend fun requestGeminiImage(
+        modelName: String,
         promptText: String,
         referenceBitmap: Bitmap?
-    ) = withTimeout(IMAGE_TIMEOUT_MS) {
-        if (referenceBitmap != null) {
-            model.generateContent(
-                content {
-                    image(referenceBitmap)
-                    text(promptText)
+    ): Bitmap = withTimeout(IMAGE_TIMEOUT_MS) {
+        withContext(Dispatchers.IO) {
+            val key = apiKey()
+            if (!isGeminiConfigured()) {
+                throw IllegalStateException(
+                    "Falta configurar GEMINI_API_KEY en el panel Secrets de AI Studio para usar Nano Banana. También puedes usar Flux (Gratis, sin clave)."
+                )
+            }
+
+            val parts = JSONArray().apply {
+                if (referenceBitmap != null) {
+                    val out = ByteArrayOutputStream()
+                    referenceBitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                    val base64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                    put(
+                        JSONObject().put(
+                            "inline_data",
+                            JSONObject()
+                                .put("mime_type", "image/jpeg")
+                                .put("data", base64)
+                        )
+                    )
                 }
-            )
-        } else {
-            model.generateContent(promptText)
+                put(JSONObject().put("text", promptText))
+            }
+
+            val payload = JSONObject()
+                .put(
+                    "contents",
+                    JSONArray().put(
+                        JSONObject()
+                            .put("role", "user")
+                            .put("parts", parts)
+                    )
+                )
+                .put(
+                    "generationConfig",
+                    JSONObject()
+                        .put("responseModalities", JSONArray().put("IMAGE"))
+                        .put("imageConfig", JSONObject().put("aspectRatio", "1:1"))
+                )
+
+            val url = URL("$GEMINI_API_BASE/$modelName:generateContent")
+            if (!url.protocol.equals("https", ignoreCase = true)) {
+                throw IOException("Solo se permiten conexiones HTTPS seguras.")
+            }
+
+            val connection = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = POLLINATIONS_CONNECT_TIMEOUT_MS
+                readTimeout = POLLINATIONS_READ_TIMEOUT_MS
+                doOutput = true
+                setRequestProperty("x-goog-api-key", key)
+                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                setRequestProperty("Accept", "application/json")
+            }
+
+            try {
+                connection.outputStream.use { out ->
+                    out.write(payload.toString().toByteArray(Charsets.UTF_8))
+                }
+
+                val statusCode = connection.responseCode
+                val responseBody = (if (statusCode in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader(Charsets.UTF_8)
+                    ?.use { it.readText() }
+                    .orEmpty()
+
+                if (statusCode !in 200..299) {
+                    Log.e(TAG, "Gemini Image HTTP $statusCode ($modelName): $responseBody")
+                    val apiMessage = runCatching {
+                        JSONObject(responseBody).optJSONObject("error")?.optString("message").orEmpty()
+                    }.getOrDefault("").ifBlank { responseBody.take(180) }
+                    throw GeminiApiException(
+                        statusCode = statusCode,
+                        message = "Error HTTP $statusCode de Gemini Imagen: $apiMessage"
+                    )
+                }
+
+                val root = JSONObject(responseBody)
+                val responseParts = root
+                    .optJSONArray("candidates")
+                    ?.optJSONObject(0)
+                    ?.optJSONObject("content")
+                    ?.optJSONArray("parts")
+                    ?: throw IllegalStateException(
+                        "El modelo no devolvió ninguna imagen. Verifica tu clave GEMINI_API_KEY o prueba Flux (Gratis)."
+                    )
+
+                for (i in 0 until responseParts.length()) {
+                    val part = responseParts.optJSONObject(i) ?: continue
+                    val inlineData = part.optJSONObject("inlineData") ?: part.optJSONObject("inline_data") ?: continue
+                    val base64Data = inlineData.optString("data")
+                    if (base64Data.isNotBlank()) {
+                        val bytes = Base64.decode(base64Data, Base64.DEFAULT)
+                        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                        if (bitmap != null) {
+                            return@withContext bitmap
+                        }
+                    }
+                }
+
+                throw IllegalStateException(
+                    "El modelo no devolvió una imagen válida. Verifica tu clave GEMINI_API_KEY o prueba Flux (Gratis)."
+                )
+            } finally {
+                connection.disconnect()
+            }
         }
     }
 
@@ -153,7 +237,7 @@ class Chepe3dImageService {
         if (engine == Model3dEngine.POLLINATIONS_FLUX) {
             if (referenceBitmap != null) {
                 throw IllegalArgumentException(
-                    "Flux (Gratis) solo genera imágenes desde texto. Quita la referencia o elige Nano Banana 2.1, Pro o Lite."
+                    "Flux (Gratis) solo genera imágenes desde texto. Quita la referencia o elige Nano Banana."
                 )
             }
             val promptText = build3dGameAssetPrompt(
@@ -175,31 +259,19 @@ class Chepe3dImageService {
             hasReferenceImage = referenceBitmap != null
         )
 
-        val primaryModel = modelForEngine(engine)
-        val response = try {
-            requestImage(primaryModel, promptText, referenceBitmap)
+        val primaryModelName = modelNameForEngine(engine)
+        val generatedBitmap = try {
+            requestGeminiImage(primaryModelName, promptText, referenceBitmap)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (engine == Model3dEngine.GEMINI_LITE_IMAGE || !isTransientImageError(e)) {
+            if (primaryModelName == NANO_BANANA_MODEL_NAME || !isTransientImageError(e)) {
                 throw e
             }
             currentCoroutineContext().ensureActive()
-            Log.w(TAG, "${engine.label} hit transient/quota error; falling back to lite model", e)
-            requestImage(liteImageModel, promptText, referenceBitmap)
+            Log.w(TAG, "${engine.label} hit transient/quota error; falling back to $NANO_BANANA_MODEL_NAME", e)
+            requestGeminiImage(NANO_BANANA_MODEL_NAME, promptText, referenceBitmap)
         }
-
-        val imagePart = response.candidates
-            .firstOrNull()
-            ?.content
-            ?.parts
-            ?.filterIsInstance<ImagePart>()
-            ?.firstOrNull()
-
-        val generatedBitmap = imagePart?.image
-            ?: throw IllegalStateException(
-                "El modelo no devolvió ninguna imagen. Verifica la conexión, el plan Blaze de Firebase o prueba Flux (Gratis)."
-            )
 
         return generatedBitmap to promptText
     }
