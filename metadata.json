@@ -1,0 +1,6 @@
+{
+  "name": "Chepe IA",
+  "description": "Asistente de inteligencia artificial avanzado en español para programación, matemáticas, redacción, traducción y análisis de imágenes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

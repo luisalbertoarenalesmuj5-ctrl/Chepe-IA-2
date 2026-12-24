@@ -1,0 +1,35 @@
+<resources>
+    <string name="app_name">Chepe IA</string>
+    <string name="brand_title">Chepe IA</string>
+    <string name="brand_slogan">Siempre aquí para ti</string>
+    <string name="brand_footer_subtitle">Tu asistente virtual</string>
+    <string name="status_online">En línea</string>
+    <string name="welcome_hello">¡Hola!</string>
+    <string name="welcome_intro_prefix">Soy Chepe </string>
+    <string name="welcome_intro_ia">IA</string>
+    <string name="welcome_question">¿En qué puedo ayudarte hoy?</string>
+    <string name="new_chat">Nuevo chat</string>
+    <string name="explore_modes">Explorar modos</string>
+    <string name="video_studio_title">Estudio Video IA</string>
+    <string name="video_studio_subtitle">Guiones y escenas por minuto u hora</string>
+    <string name="model3d_studio_title">Modelos 3D Juegos</string>
+    <string name="model3d_studio_subtitle">Assets e íconos 3D para tu paquete</string>
+    <string name="library_title">Biblioteca</string>
+    <string name="settings_title">Configuración</string>
+    <string name="help_title">Ayuda</string>
+    <string name="history_empty">Aún no tienes chats guardados en tu biblioteca.</string>
+    <string name="input_placeholder">Escribe tu mensaje…</string>
+    <string name="attach_image_desc">Adjuntar imagen</string>
+    <string name="remove_image_desc">Quitar imagen adjunta</string>
+    <string name="send_message_desc">Enviar mensaje</string>
+    <string name="menu_desc">Abrir menú</string>
+    <string name="search_desc">Buscar chats</string>
+    <string name="theme_toggle_desc">Cambiar tema claro u oscuro</string>
+    <string name="copy_response">Copiar</string>
+    <string name="copied_feedback">Copiado al portapapeles</string>
+    <string name="copy_code">Copiar código</string>
+    <string name="retry">Reintentar</string>
+    <string name="thinking_status">Chepe IA está pensando…</string>
+    <string name="delete_chat_desc">Eliminar chat</string>
+    <string name="about_close">Entendido</string>
+</resources>
