@@ -13,6 +13,8 @@ import com.example.ai.ChepeSpecialty
 import com.example.ai.DeepSeekChatService
 import com.example.ai.GroqChatService
 import com.example.ai.MistralChatService
+import com.example.ai.NoMaskChatService
+import com.example.ai.NoMaskModelInfo
 import com.example.ai.OpenAiChatService
 import com.example.ai.toChepeUserErrorMessage
 import com.example.data.ChatRepository
@@ -34,6 +36,19 @@ import kotlinx.coroutines.launch
 
 private const val TAG = "ChatViewModel"
 
+data class NoMaskModelsState(
+    val models: List<NoMaskModelInfo> = emptyList(),
+    val selectedModelId: String? = null,
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null,
+    val hasLoaded: Boolean = false
+) {
+    val chatModels: List<NoMaskModelInfo>
+        get() = models.filter { !it.isImageModel }
+    val imageModelCount: Int
+        get() = models.count { it.isImageModel }
+}
+
 data class ChatUiState(
     val conversations: List<ConversationEntity> = emptyList(),
     val activeConversationId: Long? = null,
@@ -51,7 +66,9 @@ data class ChatUiState(
     val isGeminiConfigured: Boolean = false,
     val isDeepSeekConfigured: Boolean = false,
     val isOpenAiConfigured: Boolean = false,
-    val isMistralConfigured: Boolean = false
+    val isMistralConfigured: Boolean = false,
+    val isNoMaskConfigured: Boolean = false,
+    val noMaskModelsState: NoMaskModelsState = NoMaskModelsState()
 )
 
 class ChatViewModel(
@@ -60,7 +77,8 @@ class ChatViewModel(
     private val groqService: GroqChatService = GroqChatService(),
     private val deepSeekService: DeepSeekChatService = DeepSeekChatService(),
     private val openAiService: OpenAiChatService = OpenAiChatService(),
-    private val mistralService: MistralChatService = MistralChatService()
+    private val mistralService: MistralChatService = MistralChatService(),
+    private val noMaskService: NoMaskChatService = NoMaskChatService()
 ) : ViewModel() {
 
     private val activeConversationIdFlow = MutableStateFlow<Long?>(null)
@@ -73,6 +91,7 @@ class ChatViewModel(
     private val canRetryFlow = MutableStateFlow(false)
     private val isDarkThemeFlow = MutableStateFlow(true)
     private val selectedChatProviderFlow = MutableStateFlow(ChatAiProvider.GEMINI)
+    private val noMaskModelsFlow = MutableStateFlow(NoMaskModelsState())
 
     private var activeGenerationJob: Job? = null
 
@@ -98,7 +117,8 @@ class ChatViewModel(
         errorMessageFlow,
         canRetryFlow,
         isDarkThemeFlow,
-        selectedChatProviderFlow
+        selectedChatProviderFlow,
+        noMaskModelsFlow
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         ChatUiState(
@@ -118,7 +138,9 @@ class ChatViewModel(
             isGeminiConfigured = aiService.isConfigured(),
             isDeepSeekConfigured = deepSeekService.isConfigured(),
             isOpenAiConfigured = openAiService.isConfigured(),
-            isMistralConfigured = mistralService.isConfigured()
+            isMistralConfigured = mistralService.isConfigured(),
+            isNoMaskConfigured = noMaskService.isConfigured(),
+            noMaskModelsState = values[12] as NoMaskModelsState
         )
     }.stateIn(
         scope = viewModelScope,
@@ -128,7 +150,8 @@ class ChatViewModel(
             isGeminiConfigured = aiService.isConfigured(),
             isDeepSeekConfigured = deepSeekService.isConfigured(),
             isOpenAiConfigured = openAiService.isConfigured(),
-            isMistralConfigured = mistralService.isConfigured()
+            isMistralConfigured = mistralService.isConfigured(),
+            isNoMaskConfigured = noMaskService.isConfigured()
         )
     )
 
@@ -142,6 +165,51 @@ class ChatViewModel(
 
     fun selectChatProvider(provider: ChatAiProvider) {
         selectedChatProviderFlow.value = provider
+        if (provider == ChatAiProvider.NOMASK && !noMaskModelsFlow.value.hasLoaded && !noMaskModelsFlow.value.isLoading) {
+            loadNoMaskModels()
+        }
+    }
+
+    fun selectNoMaskModel(modelId: String) {
+        noMaskModelsFlow.value = noMaskModelsFlow.value.copy(selectedModelId = modelId)
+    }
+
+    fun loadNoMaskModels(forceRefresh: Boolean = false) {
+        if (noMaskModelsFlow.value.isLoading) return
+        if (!forceRefresh && noMaskModelsFlow.value.hasLoaded && noMaskModelsFlow.value.models.isNotEmpty()) return
+        if (!noMaskService.isConfigured()) {
+            noMaskModelsFlow.value = NoMaskModelsState(
+                errorMessage = "Agrega NOMASK_API_KEY en el panel Secrets de AI Studio para cargar todos los modelos de NoMask AI."
+            )
+            return
+        }
+        viewModelScope.launch {
+            noMaskModelsFlow.value = noMaskModelsFlow.value.copy(isLoading = true, errorMessage = null)
+            try {
+                val models = noMaskService.fetchModels()
+                val chatModels = models.filter { !it.isImageModel }
+                val previousId = noMaskModelsFlow.value.selectedModelId
+                val nextSelected = chatModels.find { it.id == previousId }?.id
+                    ?: chatModels.firstOrNull()?.id
+                    ?: models.firstOrNull()?.id
+                noMaskModelsFlow.value = NoMaskModelsState(
+                    models = models,
+                    selectedModelId = nextSelected,
+                    isLoading = false,
+                    errorMessage = null,
+                    hasLoaded = true
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to load NoMask models", e)
+                noMaskModelsFlow.value = noMaskModelsFlow.value.copy(
+                    isLoading = false,
+                    errorMessage = e.localizedMessage ?: "No se pudieron cargar los modelos de NoMask AI.",
+                    hasLoaded = false
+                )
+            }
+        }
     }
 
     fun selectSpecialty(specialty: ChepeSpecialty) {
@@ -392,6 +460,22 @@ class ChatViewModel(
                         streamingTextFlow.value = partial.ifEmpty { null }
                     }
                 )
+                ChatAiProvider.NOMASK -> {
+                    val activeModelId = noMaskModelsFlow.value.selectedModelId
+                        ?: throw IllegalStateException(
+                            "Primero carga y selecciona un modelo de NoMask AI."
+                        )
+                    noMaskService.streamChatReply(
+                        modelId = activeModelId,
+                        historyTurns = historyTurns,
+                        userPrompt = userPrompt,
+                        attachedImage = bitmap,
+                        specialty = specialty,
+                        onPartialText = { partial ->
+                            streamingTextFlow.value = partial.ifEmpty { null }
+                        }
+                    )
+                }
             }
             bitmap?.recycle()
 

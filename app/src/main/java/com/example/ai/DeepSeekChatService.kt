@@ -62,6 +62,12 @@ enum class ChatAiProvider(
         label = "Mistral AI",
         modelId = "mistral-small-latest",
         subtitle = "MISTRAL_API_KEY · Texto e imágenes"
+    ),
+    NOMASK(
+        id = "nomask",
+        label = "NoMask AI",
+        modelId = null,
+        subtitle = "NOMASK_API_KEY · Todos los modelos"
     )
 }
 

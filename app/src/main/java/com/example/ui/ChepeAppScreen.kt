@@ -88,6 +88,7 @@ import com.example.ui.components.ChepeStreamingBubble
 import com.example.ui.components.ChepeVideoStudioSheet
 import com.example.ui.components.ChepeWelcomeHero
 import com.example.ui.components.HeroActionPill
+import com.example.ui.components.NoMaskModelChipRow
 import com.example.ui.components.SpecialtyChipRow
 import com.example.ui.theme.CyanGlowAccent
 import com.example.ui.theme.ElectricBlueBright
@@ -229,6 +230,12 @@ fun ChepeAppScreen(
                 onSelectChatProvider = { provider ->
                     viewModel.selectChatProvider(provider)
                 },
+                onSelectNoMaskModel = { modelId ->
+                    viewModel.selectNoMaskModel(modelId)
+                },
+                onRefreshNoMaskModels = {
+                    viewModel.loadNoMaskModels(forceRefresh = true)
+                },
                 onHeroActionClicked = { pill ->
                     when {
                         pill.opensModesSheet -> showModesSheet = true
@@ -310,6 +317,7 @@ fun ChepeAppScreen(
             isOpenAiConfigured = uiState.isOpenAiConfigured,
             isDeepSeekConfigured = uiState.isDeepSeekConfigured,
             isMistralConfigured = uiState.isMistralConfigured,
+            isNoMaskConfigured = uiState.isNoMaskConfigured,
             onSelectChatProvider = { provider -> viewModel.selectChatProvider(provider) },
             onToggleTheme = { dark -> viewModel.setDarkTheme(dark) },
             onClearAllConversations = { viewModel.clearAllConversations() },
@@ -430,6 +438,8 @@ private fun ChepeWorkspaceScaffold(
     onToggleTheme: () -> Unit,
     onSelectSpecialty: (ChepeSpecialty) -> Unit,
     onSelectChatProvider: (ChatAiProvider) -> Unit,
+    onSelectNoMaskModel: (String) -> Unit,
+    onRefreshNoMaskModels: () -> Unit,
     onHeroActionClicked: (HeroActionPill) -> Unit,
     onOpenVideoStudio: () -> Unit,
     onOpen3dStudio: () -> Unit,
@@ -569,8 +579,17 @@ private fun ChepeWorkspaceScaffold(
                     isOpenAiConfigured = uiState.isOpenAiConfigured,
                     isDeepSeekConfigured = uiState.isDeepSeekConfigured,
                     isMistralConfigured = uiState.isMistralConfigured,
+                    isNoMaskConfigured = uiState.isNoMaskConfigured,
                     onSelectProvider = onSelectChatProvider
                 )
+                if (uiState.selectedChatProvider == ChatAiProvider.NOMASK) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    NoMaskModelChipRow(
+                        state = uiState.noMaskModelsState,
+                        onSelectModel = onSelectNoMaskModel,
+                        onRefresh = onRefreshNoMaskModels
+                    )
+                }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
         },

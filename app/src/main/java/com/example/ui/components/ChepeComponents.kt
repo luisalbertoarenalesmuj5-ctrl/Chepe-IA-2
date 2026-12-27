@@ -127,6 +127,7 @@ import com.example.ai.ChatAiProvider
 import com.example.ai.ChepeSpecialty
 import com.example.data.local.ConversationEntity
 import com.example.data.local.MessageEntity
+import com.example.ui.NoMaskModelsState
 import com.example.ui.theme.CyanGlowAccent
 import com.example.ui.theme.ElectricBlueBright
 import com.example.ui.theme.ElectricBluePrimary
@@ -1668,6 +1669,7 @@ fun ChatProviderChipRow(
     isOpenAiConfigured: Boolean,
     isDeepSeekConfigured: Boolean,
     isMistralConfigured: Boolean,
+    isNoMaskConfigured: Boolean,
     onSelectProvider: (ChatAiProvider) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1689,6 +1691,7 @@ fun ChatProviderChipRow(
                     ChatAiProvider.DEEPSEEK_CHAT,
                     ChatAiProvider.DEEPSEEK_REASONER -> isDeepSeekConfigured
                     ChatAiProvider.MISTRAL -> isMistralConfigured
+                    ChatAiProvider.NOMASK -> isNoMaskConfigured
                 }
                 FilterChip(
                     selected = isSelected,
@@ -1730,6 +1733,134 @@ fun ChatProviderChipRow(
     }
 }
 
+@Composable
+fun NoMaskModelChipRow(
+    state: NoMaskModelsState,
+    onSelectModel: (String) -> Unit,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        when {
+            state.isLoading -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CircularProgressIndicator(
+                        color = CyanGlowAccent,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "Cargando todos los modelos de NoMask AI…",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            state.errorMessage != null -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = state.errorMessage,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = onRefresh,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("nomask_refresh_models_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Recargar modelos de NoMask AI",
+                            tint = CyanGlowAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+            else -> {
+                val chatModels = state.chatModels
+                val displayList = if (chatModels.isNotEmpty()) chatModels else state.models
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LazyRow(
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        item(key = "nomask_count_badge") {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                            ) {
+                                Text(
+                                    text = "${displayList.size} IAs",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = CyanGlowAccent,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                        items(displayList, key = { it.id }) { model ->
+                            val isSelected = model.id == state.selectedModelId
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { onSelectModel(model.id) },
+                                label = {
+                                    Text(
+                                        text = model.displayName,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = CyanGlowAccent
+                                ),
+                                modifier = Modifier.testTag("nomask_model_${model.id}")
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = onRefresh,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("nomask_refresh_models_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Actualizar lista de modelos NoMask AI",
+                            tint = CyanGlowAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChepeSettingsSheet(
@@ -1741,6 +1872,7 @@ fun ChepeSettingsSheet(
     isOpenAiConfigured: Boolean,
     isDeepSeekConfigured: Boolean,
     isMistralConfigured: Boolean,
+    isNoMaskConfigured: Boolean,
     onSelectChatProvider: (ChatAiProvider) -> Unit,
     onToggleTheme: (Boolean) -> Unit,
     onClearAllConversations: () -> Unit,
@@ -1775,6 +1907,7 @@ fun ChepeSettingsSheet(
                     ChatAiProvider.DEEPSEEK_CHAT,
                     ChatAiProvider.DEEPSEEK_REASONER -> isDeepSeekConfigured
                     ChatAiProvider.MISTRAL -> isMistralConfigured
+                    ChatAiProvider.NOMASK -> isNoMaskConfigured
                 }
                 val missingSecretName = when (selectedChatProvider) {
                     ChatAiProvider.CHEPE_IA -> "GROQ_API_KEY"
@@ -1783,6 +1916,7 @@ fun ChepeSettingsSheet(
                     ChatAiProvider.DEEPSEEK_CHAT,
                     ChatAiProvider.DEEPSEEK_REASONER -> "DEEPSEEK_API_KEY"
                     ChatAiProvider.MISTRAL -> "MISTRAL_API_KEY"
+                    ChatAiProvider.NOMASK -> "NOMASK_API_KEY"
                 }
                 Column(
                     modifier = Modifier.padding(14.dp),
